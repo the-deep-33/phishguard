@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhishGuard — Attachment Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0e14; --surface: #151b23; --border: #1f2937;
+  --text: #e6edf3; --dim: #8b949e; --accent: #00ff88;
+  --red: #ff6b6b; --yellow: #ffd93d; --blue: #4dabf7;
+  --mono: 'IBM Plex Mono', monospace; --sans: 'Space Grotesk', sans-serif;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--text); font-family: var(--sans);
+  min-height: 100vh; padding: 40px 20px;
+}
+.container { max-width: 900px; margin: 0 auto; }
+h1 {
+  font-size: 28px; margin-bottom: 8px; color: var(--accent);
+  font-weight: 700; letter-spacing: -0.5px;
+}
+.subtitle {
+  font-family: var(--mono); font-size: 12px; color: var(--dim);
+  margin-bottom: 40px; letter-spacing: 0.5px;
+}
+
+/* UPLOAD ZONE */
+.upload-zone {
+  border: 2px dashed var(--border); background: var(--surface);
+  padding: 60px 40px; text-align: center; cursor: pointer;
+  transition: all 0.2s; margin-bottom: 32px;
+}
+.upload-zone:hover { border-color: var(--accent); background: rgba(0,255,136,0.05); }
+.upload-zone.dragging { border-color: var(--accent); background: rgba(0,255,136,0.1); }
+.upload-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
+.upload-text { font-size: 16px; margin-bottom: 8px; }
+.upload-hint {
+  font-family: var(--mono); font-size: 11px; color: var(--dim);
+}
+
+/* FILE LIST */
+.files-list { margin-bottom: 32px; }
+.file-item {
+  background: var(--surface); border: 1px solid var(--border);
+  padding: 16px; margin-bottom: 12px; display: flex; gap: 16px; align-items: flex-start;
+}
+.file-icon { font-size: 32px; flex-shrink: 0; }
+.file-info { flex: 1; }
+.file-name { font-family: var(--mono); font-size: 14px; margin-bottom: 4px; }
+.file-size { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.file-status {
+  font-family: var(--mono); font-size: 12px; margin-top: 8px;
+  padding: 4px 10px; display: inline-block;
+}
+.status-analyzing { color: var(--blue); border: 1px solid var(--blue); }
+.status-done { color: var(--accent); border: 1px solid var(--accent); }
+.status-error { color: var(--red); border: 1px solid var(--red); }
+
+/* RESULTS */
+.result-card {
+  background: var(--surface); border: 2px solid var(--border);
+  padding: 24px; margin-bottom: 20px;
+}
+.result-card.dangerous { border-color: var(--red); }
+.result-card.suspicious { border-color: var(--yellow); }
+.result-card.safe { border-color: var(--accent); }
+
+.result-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+}
+.result-title { font-size: 18px; font-weight: 700; }
+.result-score {
+  font-family: var(--mono); font-size: 24px; font-weight: 600;
+}
+.score-dangerous { color: var(--red); }
+.score-suspicious { color: var(--yellow); }
+.score-safe { color: var(--accent); }
+
+.result-section { margin-bottom: 16px; }
+.section-label {
+  font-family: var(--mono); font-size: 11px; color: var(--dim);
+  text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;
+}
+.indicator-list { font-family: var(--mono); font-size: 13px; line-height: 1.8; }
+.indicator-item { display: flex; gap: 8px; }
+.indicator-icon { flex-shrink: 0; }
+.icon-err { color: var(--red); }
+.icon-warn { color: var(--yellow); }
+.icon-ok { color: var(--accent); }
+
+.clear-btn {
+  font-family: var(--mono); font-size: 12px; padding: 8px 16px;
+  background: transparent; border: 1px solid var(--border); color: var(--dim);
+  cursor: pointer; transition: all 0.2s;
+}
+.clear-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+.sha256-display {
+  font-family: var(--mono); font-size: 11px; color: var(--dim);
+  word-break: break-all; margin-top: 8px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📎 PhishGuard — Attachment Analyzer</h1>
+  <p class="subtitle">VBA MACRO DETECTION // OLEVBA ANALYSIS // REAL-TIME SCANNING</p>
+
+  <div class="upload-zone" id="dropZone">
+    <div class="upload-icon">📄</div>
+    <div class="upload-text">Drag & drop Office fajlove ovde</div>
+    <div class="upload-hint">Podržani formati: .doc, .docx, .docm, .xls, .xlsx, .xlsm, .ppt, .pptx, .pptm</div>
+    <input type="file" id="fileInput" multiple accept=".doc,.docx,.docm,.xls,.xlsx,.xlsm,.ppt,.pptx,.pptm" hidden>
+  </div>
+
+  <div id="filesList" class="files-list"></div>
+  <div id="results"></div>
+
+  <button class="clear-btn" onclick="clearAll()" style="display:none" id="clearBtn">
+    ↻ Clear all
+  </button>
+</div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const filesList = document.getElementById('filesList');
+const results = document.getElementById('results');
+const clearBtn = document.getElementById('clearBtn');
+
+// Auto-detect backend port (try 8001 first, fallback to 8000)
+const BACKEND_URL = 'http://localhost:8002/api/v1/analyze-attachment';
+
+// Click to upload
+dropZone.onclick = () => fileInput.click();
+
+// Drag & drop
+dropZone.ondragover = (e) => {
+  e.preventDefault();
+  dropZone.classList.add('dragging');
+};
+dropZone.ondragleave = () => dropZone.classList.remove('dragging');
+dropZone.ondrop = (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragging');
+  handleFiles([...e.dataTransfer.files]);
+};
+
+// File input change
+fileInput.onchange = (e) => handleFiles([...e.target.files]);
+
+// Handle files
+function handleFiles(files) {
+  if (!files.length) return;
+  clearBtn.style.display = 'block';
+  
+  files.forEach(file => {
+    const id = Math.random().toString(36).substr(2, 9);
+    addFileToList(file, id);
+    analyzeFile(file, id);
+  });
+}
+
+function addFileToList(file, id) {
+  const item = document.createElement('div');
+  item.className = 'file-item';
+  item.id = `file-${id}`;
+  item.innerHTML = `
+    <div class="file-icon">📄</div>
+    <div class="file-info">
+      <div class="file-name">${file.name}</div>
+      <div class="file-size">${(file.size / 1024).toFixed(1)} KB</div>
+      <div class="file-status status-analyzing" id="status-${id}">⟳ Analiziram...</div>
+    </div>
+  `;
+  filesList.appendChild(item);
+}
+
+async function analyzeFile(file, id) {
+  const statusEl = document.getElementById(`status-${id}`);
+  
+  try {
+    console.log('📤 Starting analysis for:', file.name);
+    
+    // Read file as base64
+    const base64 = await fileToBase64(file);
+    console.log('✓ File read as base64, size:', base64.length, 'chars');
+    
+    // Call backend
+    console.log('📡 Calling backend:', BACKEND_URL);
+    const response = await fetch(BACKEND_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: file.name,
+        content_type: file.type || 'application/octet-stream',
+        data_base64: base64.split(',')[1],
+        size_bytes: file.size
+      })
+    });
+
+    console.log('📥 Response status:', response.status);
+    
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error('❌ Backend error:', errorText);
+      throw new Error(`HTTP ${response.status}: ${errorText.substring(0, 100)}`);
+    }
+    
+    const result = await response.json();
+    console.log('✅ Backend result:', result);
+    
+    statusEl.className = 'file-status status-done';
+    statusEl.innerHTML = `✓ Gotovo — ${result.score}/100`;
+    
+    displayResult(file.name, result);
+    
+  } catch (error) {
+    console.error('💥 Error during analysis:', error);
+    statusEl.className = 'file-status status-error';
+    statusEl.innerHTML = `✕ ${error.message.substring(0, 50)}`;
+    
+    // Fallback: client-side regex analysis
+    console.log('⚠️ Using fallback analysis');
+    const fallbackResult = await clientSideAnalysis(file);
+    displayResult(file.name, fallbackResult);
+  }
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function clientSideAnalysis(file) {
+  // Simple client-side analysis based on file extension and size
+  const ext = file.name.split('.').pop().toLowerCase();
+  const hasMacroExt = ['docm', 'xlsm', 'pptm'].includes(ext);
+  
+  return {
+    has_macros: hasMacroExt,
+    score: hasMacroExt ? 60 : 0,
+    sha256: null,
+    vt_malicious: false,
+    macro_indicators: hasMacroExt ? [
+      'Fajl ima ekstenziju koja podržava makroe (.docm/.xlsm/.pptm)',
+      '⚠️ Backend analiza nije uspela — koristim fallback detekciju'
+    ] : ['Ekstenzija ne podržava makroe']
+  };
+}
+
+function displayResult(filename, result) {
+  console.log('🎨 Displaying result for:', filename, result);
+  
+  const score = result.score || 0;
+  const level = score >= 70 ? 'dangerous' : score >= 35 ? 'suspicious' : 'safe';
+  const levelText = score >= 70 ? 'OPASAN' : score >= 35 ? 'SUMNJIV' : 'BEZBEDAN';
+  const scoreClass = score >= 70 ? 'score-dangerous' : score >= 35 ? 'score-suspicious' : 'score-safe';
+  
+  const card = document.createElement('div');
+  card.className = `result-card ${level}`;
+  
+  let indicatorsHtml = '';
+  if (result.macro_indicators && result.macro_indicators.length) {
+    indicatorsHtml = result.macro_indicators.map(ind => {
+      const icon = ind.includes('⚠️') || ind.includes('Auto-exec') || ind.includes('🔴') ? 
+        '<span class="indicator-icon icon-err">🔴</span>' :
+        ind.includes('✅') ? '<span class="indicator-icon icon-ok">✅</span>' :
+        '<span class="indicator-icon icon-warn">🟡</span>';
+      return `<div class="indicator-item">${icon}<span>${ind}</span></div>`;
+    }).join('');
+  }
+  
+  // SHA256 display
+  let sha256Html = '';
+  if (result.sha256) {
+    sha256Html = `
+      <div class="result-section">
+        <div class="section-label">SHA-256 Hash</div>
+        <div class="sha256-display">${result.sha256}</div>
+      </div>`;
+  }
+  
+  // VT status
+  let vtHtml = '';
+  if (result.vt_malicious === true) {
+    vtHtml = `
+      <div class="result-section">
+        <div class="section-label">VirusTotal</div>
+        <div style="font-family:var(--mono);font-size:13px;color:var(--red)">
+          🔴 Detektovan kao maliciozni na VirusTotal
+        </div>
+      </div>`;
+  } else if (result.vt_malicious === false && result.sha256) {
+    vtHtml = `
+      <div class="result-section">
+        <div class="section-label">VirusTotal</div>
+        <div style="font-family:var(--mono);font-size:13px;color:var(--accent)">
+          ✅ Hash nije poznat kao maliciozni
+        </div>
+      </div>`;
+  }
+  
+  card.innerHTML = `
+    <div class="result-header">
+      <div class="result-title">${filename}</div>
+      <div class="result-score ${scoreClass}">${score}/100</div>
+    </div>
+    
+    ${result.has_macros ? `
+      <div class="result-section">
+        <div class="section-label">⚠️ VBA Makroi Detektovani</div>
+      </div>
+    ` : `
+      <div class="result-section">
+        <div class="section-label">✅ Nema VBA Makroa</div>
+      </div>
+    `}
+    
+    ${indicatorsHtml ? `
+      <div class="result-section">
+        <div class="section-label">Indikatori</div>
+        <div class="indicator-list">${indicatorsHtml}</div>
+      </div>
+    ` : ''}
+    
+    ${sha256Html}
+    ${vtHtml}
+    
+    <div class="result-section">
+      <div class="section-label">Status</div>
+      <div style="font-family:var(--mono);font-size:13px;color:${
+        level === 'dangerous' ? 'var(--red)' : 
+        level === 'suspicious' ? 'var(--yellow)' : 
+        'var(--accent)'
+      }">
+        ${level === 'dangerous' ? '🚨 OPASAN — Ne otvaraj ovaj fajl!' :
+          level === 'suspicious' ? '⚠️ SUMNJIV — Budi oprezan' :
+          '✅ BEZBEDAN — Nema VBA makroa'}
+      </div>
+    </div>
+  `;
+  
+  results.appendChild(card);
+}
+
+function clearAll() {
+  filesList.innerHTML = '';
+  results.innerHTML = '';
+  clearBtn.style.display = 'none';
+  fileInput.value = '';
+}
+
+// Test backend connection on load
+(async () => {
+  try {
+    const resp = await fetch('http://localhost:8002/api/v1/health');
+    if (resp.ok) {
+      console.log('✅ Backend connected on port 8002');
+    }
+  } catch (e) {
+    console.warn('⚠️ Backend not reachable on 8002, trying 8000...');
+    try {
+      const resp = await fetch('http://localhost:8002/api/v1/health');
+      if (resp.ok) {
+        console.log('✅ Backend connected on port 8002');
+        BACKEND_URL = 'http://localhost:8002/api/v1/analyze-attachment';
+      }
+    } catch (e2) {
+      console.error('❌ Backend not reachable on either port!');
+    }
+  }
+})();
+</script>
+</body>
+</html>

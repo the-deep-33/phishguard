@@ -1,0 +1,28 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+python-multipart==0.0.9
+pydantic==2.8.2
+pydantic-settings==2.4.0
+
+# Email parsing
+mail-parser==3.15.0
+dnspython==2.6.1
+checkdmarc>=5.12.0
+
+# Text analysis
+sentence-transformers==3.1.1
+langdetect==1.0.9
+
+# URL & file analysis
+requests==2.32.3
+oletools==0.60.2
+python-magic==0.4.27
+
+# LLM
+openai==1.47.0
+anthropic==0.34.2
+
+# Utilities
+aiohttp==3.10.5
+python-dotenv==1.0.1
+httpx==0.27.2

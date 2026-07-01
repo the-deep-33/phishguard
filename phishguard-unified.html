@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhishGuard — Email Security Analysis</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #080b0f; --surface: #0d1117; --border: #1c2333; --muted: #21262d;
+  --text: #e6edf3; --dim: #7d8590; --accent: #00ff88;
+  --red: #ff4757; --yellow: #ffc107; --blue: #58a6ff;
+  --mono: 'IBM Plex Mono', monospace; --sans: 'Space Grotesk', sans-serif;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--text); font-family: var(--sans);
+  min-height: 100vh; overflow-x: hidden;
+}
+body::before {
+  content: ''; position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(0,255,136,.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,136,.03) 1px, transparent 1px);
+  background-size: 40px 40px; pointer-events: none; z-index: 0;
+}
+.wrap { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 24px 80px; }
+
+/* HEADER */
+header {
+  padding: 40px 0 32px; border-bottom: 1px solid var(--border); margin-bottom: 40px;
+  display: flex; align-items: center; gap: 20px;
+}
+.logo-mark {
+  width: 48px; height: 48px; border: 2px solid var(--accent);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono); font-size: 20px; font-weight: 600; color: var(--accent);
+  box-shadow: 0 0 20px rgba(0,255,136,.2), inset 0 0 20px rgba(0,255,136,.05);
+}
+.logo-text { flex: 1; }
+.logo-text h1 { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
+.logo-text p { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-top: 3px; letter-spacing: .5px; }
+.badge {
+  font-family: var(--mono); font-size: 10px; padding: 4px 10px;
+  border: 1px solid var(--accent); color: var(--accent);
+  letter-spacing: 1px; text-transform: uppercase;
+  animation: pulse-border 2s infinite;
+}
+@keyframes pulse-border {
+  0%,100% { box-shadow: 0 0 0 0 rgba(0,255,136,.4); }
+  50% { box-shadow: 0 0 0 6px rgba(0,255,136,0); }
+}
+
+/* SECTION LABELS */
+.section-label {
+  font-family: var(--mono); font-size: 11px; color: var(--dim);
+  letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px;
+  display: flex; align-items: center; gap: 8px;
+}
+.section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+/* UPLOAD ZONE */
+.upload-zone {
+  border: 2px dashed var(--border); background: var(--surface);
+  padding: 60px 40px; text-align: center; cursor: pointer;
+  transition: all 0.3s; position: relative; overflow: hidden; margin-bottom: 28px;
+}
+.upload-zone::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(circle at center, rgba(0,255,136,0.08) 0%, transparent 70%);
+  opacity: 0; transition: opacity 0.3s;
+}
+.upload-zone:hover::before { opacity: 1; }
+.upload-zone:hover { border-color: var(--accent); transform: translateY(-2px); }
+.upload-zone.dragging { border-color: var(--accent); background: rgba(0,255,136,0.05); }
+.upload-zone.loaded { border-style: solid; }
+.upload-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.7; animation: float 3s ease-in-out infinite; }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.upload-text { font-size: 16px; margin-bottom: 6px; font-weight: 600; }
+.upload-hint { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-top: 6px; }
+
+/* ═══ EMAIL PREVIEW ═══ */
+#email-preview {
+  display: none;
+  margin-bottom: 28px;
+  animation: slide-in .4s ease forwards;
+}
+@keyframes slide-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+@media(max-width: 700px) { .preview-grid { grid-template-columns: 1fr; } }
+
+.preview-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.preview-card-header {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  background: rgba(255,255,255,.02);
+}
+.preview-card-title {
+  font-family: var(--mono); font-size: 10px; color: var(--dim);
+  letter-spacing: 1px; text-transform: uppercase;
+  display: flex; align-items: center; gap: 8px;
+}
+.preview-card-title .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+}
+.preview-card-body { padding: 14px; }
+
+/* HEADER FIELDS */
+.header-field {
+  display: flex; gap: 0; margin-bottom: 8px;
+  border-bottom: 1px solid var(--border); padding-bottom: 8px;
+}
+.header-field:last-child { margin-bottom: 0; border-bottom: none; padding-bottom: 0; }
+.header-key {
+  font-family: var(--mono); font-size: 11px; color: var(--dim);
+  min-width: 80px; flex-shrink: 0; padding-top: 1px;
+}
+.header-val {
+  font-family: var(--mono); font-size: 11px; color: var(--text);
+  word-break: break-all; line-height: 1.5;
+}
+.header-val.c-red { color: var(--red); }
+.header-val.c-yellow { color: var(--yellow); }
+.header-val.c-green { color: var(--accent); }
+
+/* AUTH BADGES */
+.auth-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.auth-badge {
+  font-family: var(--mono); font-size: 10px; padding: 2px 8px;
+  border: 1px solid; letter-spacing: .5px;
+  display: flex; align-items: center; gap: 4px;
+}
+.auth-badge.pass { border-color: var(--accent); color: var(--accent); }
+.auth-badge.fail { border-color: var(--red); color: var(--red); }
+.auth-badge.none { border-color: var(--muted); color: var(--dim); }
+
+/* BODY PREVIEW */
+.body-text {
+  font-family: var(--mono); font-size: 11px; color: #c9d1d9;
+  line-height: 1.7; white-space: pre-wrap; word-break: break-word;
+  max-height: 160px; overflow-y: auto;
+}
+.body-text::-webkit-scrollbar { width: 4px; }
+.body-text::-webkit-scrollbar-track { background: var(--muted); }
+.body-text::-webkit-scrollbar-thumb { background: var(--border); }
+
+/* URL LIST */
+.url-list { list-style: none; }
+.url-item {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 6px 0; border-bottom: 1px solid var(--border);
+  font-family: var(--mono); font-size: 11px;
+}
+.url-item:last-child { border-bottom: none; }
+.url-dot { flex-shrink: 0; margin-top: 2px; }
+.url-text {
+  word-break: break-all; color: var(--dim); line-height: 1.5;
+  transition: color .15s;
+}
+.url-item:hover .url-text { color: var(--blue); }
+.url-empty { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+
+/* ATTACHMENT LIST */
+.att-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; margin-bottom: 6px;
+  background: var(--muted); border: 1px solid var(--border);
+}
+.att-item:last-child { margin-bottom: 0; }
+.att-icon { font-size: 16px; flex-shrink: 0; }
+.att-info { flex: 1; }
+.att-name { font-family: var(--mono); font-size: 11px; color: var(--text); }
+.att-meta { font-family: var(--mono); font-size: 10px; color: var(--dim); margin-top: 2px; }
+.att-badge {
+  font-family: var(--mono); font-size: 10px; padding: 2px 8px;
+  border: 1px solid var(--muted); color: var(--dim);
+  letter-spacing: .5px;
+}
+.att-badge.risky { border-color: var(--red); color: var(--red); }
+
+/* STATS BAR */
+.preview-stats {
+  display: flex; gap: 0; border: 1px solid var(--border);
+  margin-bottom: 12px; overflow: hidden;
+}
+.stat-item {
+  flex: 1; padding: 10px 14px; border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.stat-item:last-child { border-right: none; }
+.stat-val { font-family: var(--mono); font-size: 18px; font-weight: 600; }
+.stat-key { font-family: var(--mono); font-size: 10px; color: var(--dim); letter-spacing: .5px; text-transform: uppercase; }
+
+/* ANALYZE BUTTON */
+.btn-analyze {
+  width: 100%; padding: 16px; background: transparent; border: 2px solid var(--accent);
+  color: var(--accent); font-family: var(--mono); font-size: 14px;
+  font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+  cursor: pointer; position: relative; overflow: hidden; transition: all .2s;
+  margin-bottom: 0;
+}
+.btn-analyze::before {
+  content: ''; position: absolute; inset: 0; background: var(--accent);
+  transform: translateX(-101%); transition: transform .3s ease;
+}
+.btn-analyze:hover::before { transform: translateX(0); }
+.btn-analyze:hover { color: var(--bg); }
+.btn-analyze:disabled { opacity: .4; cursor: not-allowed; }
+.btn-analyze span { position: relative; z-index: 1; }
+
+/* PIPELINE */
+#pipeline { display: none; margin-top: 36px; }
+.pipeline-title {
+  font-family: var(--mono); font-size: 11px; color: var(--dim);
+  letter-spacing: 1px; text-transform: uppercase; margin-bottom: 20px;
+}
+.stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 28px; }
+@media(max-width:700px) { .stages { grid-template-columns: 1fr 1fr; } }
+.stage {
+  background: var(--surface); border: 1px solid var(--border);
+  padding: 16px; position: relative; overflow: hidden;
+  opacity: .35; transition: opacity .3s;
+}
+.stage.active { opacity: 1; border-color: var(--blue); }
+.stage.done { opacity: 1; border-color: var(--accent); }
+.stage.done::after {
+  content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+  background: var(--accent); animation: fill-bar .6s ease forwards;
+}
+@keyframes fill-bar { from { transform: scaleX(0); transform-origin: left; } to { transform: scaleX(1); } }
+.stage-icon { font-size: 20px; margin-bottom: 8px; }
+.stage-name { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-bottom: 4px; }
+.stage-score { font-family: var(--mono); font-size: 24px; font-weight: 600; opacity: 0; transition: opacity .4s; }
+.stage.done .stage-score { opacity: 1; }
+.stage-bar { height: 3px; background: var(--muted); margin-top: 10px; overflow: hidden; }
+.stage-bar-fill { height: 100%; width: 0; transition: width .8s ease; }
+.stage.active::before {
+  content: ''; position: absolute; top: -2px; left: 0; right: 0; height: 2px;
+  background: var(--blue); box-shadow: 0 0 8px var(--blue);
+  animation: scan-line .8s linear infinite;
+}
+@keyframes scan-line { 0% { top: -2px; } 100% { top: 100%; } }
+
+/* CONSOLE */
+.console-wrap { background: var(--surface); border: 1px solid var(--border); margin-bottom: 28px; overflow: hidden; }
+.console-header { padding: 8px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+.console-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.console-title { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+#console-log { font-family: var(--mono); font-size: 12px; padding: 14px; height: 160px; overflow-y: auto; line-height: 1.8; }
+.log-line { display: flex; gap: 10px; }
+.log-time { color: var(--dim); flex-shrink: 0; }
+.log-ok { color: var(--accent); }
+.log-warn { color: var(--yellow); }
+.log-err { color: var(--red); }
+.log-info { color: var(--blue); }
+.log-cursor { display: inline-block; width: 8px; height: 14px; background: var(--accent); animation: blink .7s step-end infinite; vertical-align: middle; }
+@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+
+/* RESULT */
+#result { display: none; }
+.result-card { border: 2px solid var(--border); padding: 32px; position: relative; overflow: hidden; animation: reveal-card .5s ease forwards; }
+@keyframes reveal-card { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+.result-card.dangerous { border-color: var(--red); }
+.result-card.suspicious { border-color: var(--yellow); }
+.result-card.safe { border-color: var(--accent); }
+.result-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+.result-card.dangerous::before { background: var(--red); box-shadow: 0 0 20px var(--red); }
+.result-card.suspicious::before { background: var(--yellow); box-shadow: 0 0 20px var(--yellow); }
+.result-card.safe::before { background: var(--accent); box-shadow: 0 0 20px var(--accent); }
+.result-header { display: flex; align-items: flex-start; gap: 24px; margin-bottom: 28px; }
+.result-score-block { text-align: center; flex-shrink: 0; }
+.score-circle { width: 100px; height: 100px; border-radius: 50%; border: 3px solid currentColor; display: flex; flex-direction: column; align-items: center; justify-content: center; margin-bottom: 8px; }
+.score-num { font-family: var(--mono); font-size: 30px; font-weight: 600; line-height: 1; opacity: 0; animation: count-up 1s ease .3s forwards; }
+@keyframes count-up { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: scale(1); } }
+.score-label { font-family: var(--mono); font-size: 9px; letter-spacing: 1px; color: var(--dim); }
+.result-verdict { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; }
+.result-info { flex: 1; }
+.result-status { font-size: 28px; font-weight: 700; margin-bottom: 8px; line-height: 1.2; }
+.result-explanation { font-size: 15px; line-height: 1.7; color: #c9d1d9; margin-bottom: 16px; }
+.result-advice { background: rgba(255,255,255,.04); border-left: 3px solid currentColor; padding: 12px 16px; font-size: 14px; line-height: 1.6; }
+.breakdown-title { font-family: var(--mono); font-size: 11px; color: var(--dim); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 16px; margin-top: 28px; }
+.breakdown-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media(max-width:600px) { .breakdown-grid { grid-template-columns: 1fr; } }
+.signal-card { background: var(--surface); border: 1px solid var(--border); padding: 16px; }
+.signal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.signal-name { font-family: var(--mono); font-size: 12px; color: var(--dim); }
+.signal-score-num { font-family: var(--mono); font-size: 16px; font-weight: 600; }
+.signal-bar { height: 4px; background: var(--muted); overflow: hidden; margin-bottom: 10px; }
+.signal-bar-fill { height: 100%; transform: scaleX(0); transform-origin: left; transition: transform 1s ease .5s; }
+.signal-findings { font-family: var(--mono); font-size: 11px; line-height: 1.8; }
+.finding-item { display: flex; gap: 6px; }
+.finding-dot { flex-shrink: 0; margin-top: 2px; }
+.c-red { color: var(--red); } .c-yellow { color: var(--yellow); } .c-green { color: var(--accent); } .c-dim { color: var(--dim); }
+.reset-btn { margin-top: 24px; font-family: var(--mono); font-size: 12px; color: var(--dim); background: none; border: 1px solid var(--border); padding: 8px 20px; cursor: pointer; letter-spacing: 1px; transition: all .2s; }
+.reset-btn:hover { color: var(--text); border-color: var(--dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo-mark">PG</div>
+    <div class="logo-text">
+      <h1>PhishGuard — Email Security Analysis</h1>
+      <p>ADVANCED THREAT DETECTION // REAL-TIME ANALYSIS // SYSADMIN EDITION</p>
+    </div>
+    <div class="badge">LIVE</div>
+  </header>
+
+  <!-- UPLOAD -->
+  <div class="section-label">// Upload .eml file</div>
+  <div class="upload-zone" id="dropZone">
+    <div class="upload-icon">📧</div>
+    <div class="upload-text">Drag & drop .eml file ili klikni da izabereš</div>
+    <div class="upload-hint">FORMAT: .eml (RFC 822) // MAX SIZE: 20MB // ATTACHMENT SCAN: ENABLED</div>
+    <input type="file" id="fileInput" accept=".eml" hidden>
+  </div>
+
+  <!-- EMAIL PREVIEW -->
+  <div id="email-preview">
+    <div class="section-label">// Parsed email</div>
+
+    <!-- Stats bar -->
+    <div class="preview-stats">
+      <div class="stat-item">
+        <span class="stat-val c-green" id="prev-size">—</span>
+        <span class="stat-key">File size</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-val" id="prev-urlcount">—</span>
+        <span class="stat-key">URLs</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-val" id="prev-attcount">—</span>
+        <span class="stat-key">Attachments</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-val" id="prev-authstat">—</span>
+        <span class="stat-key">Auth status</span>
+      </div>
+    </div>
+
+    <div class="preview-grid">
+      <!-- LEFT: Headers -->
+      <div class="preview-card">
+        <div class="preview-card-header">
+          <div class="preview-card-title">
+            <span class="dot" style="background:var(--blue)"></span>
+            Headers
+          </div>
+        </div>
+        <div class="preview-card-body">
+          <div class="header-field">
+            <span class="header-key">From</span>
+            <span class="header-val" id="prev-from">—</span>
+          </div>
+          <div class="header-field">
+            <span class="header-key">To</span>
+            <span class="header-val" id="prev-to">—</span>
+          </div>
+          <div class="header-field">
+            <span class="header-key">Reply-To</span>
+            <span class="header-val" id="prev-replyto">—</span>
+          </div>
+          <div class="header-field">
+            <span class="header-key">Subject</span>
+            <span class="header-val" id="prev-subject">—</span>
+          </div>
+          <div class="header-field">
+            <span class="header-key">Date</span>
+            <span class="header-val" id="prev-date">—</span>
+          </div>
+          <div class="header-field" style="border-bottom:none;padding-bottom:0;margin-bottom:0">
+            <span class="header-key">Auth</span>
+            <div>
+              <div class="auth-row" id="prev-auth"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: Body preview -->
+      <div class="preview-card">
+        <div class="preview-card-header">
+          <div class="preview-card-title">
+            <span class="dot" style="background:var(--accent)"></span>
+            Body
+          </div>
+          <span id="prev-lang" style="font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.5px;"></span>
+        </div>
+        <div class="preview-card-body">
+          <div class="body-text" id="prev-body">—</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="preview-grid">
+      <!-- URLs -->
+      <div class="preview-card">
+        <div class="preview-card-header">
+          <div class="preview-card-title">
+            <span class="dot" style="background:var(--yellow)"></span>
+            URLs pronađeni
+          </div>
+          <span id="prev-url-badge" style="font-family:var(--mono);font-size:10px;color:var(--dim)"></span>
+        </div>
+        <div class="preview-card-body">
+          <ul class="url-list" id="prev-urls">
+            <li class="url-empty c-dim">Nema URL-ova</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Attachments -->
+      <div class="preview-card">
+        <div class="preview-card-header">
+          <div class="preview-card-title">
+            <span class="dot" style="background:var(--red)"></span>
+            Attachments
+          </div>
+          <span id="prev-att-badge" style="font-family:var(--mono);font-size:10px;color:var(--dim)"></span>
+        </div>
+        <div class="preview-card-body" id="prev-attachments">
+          <div class="url-empty c-dim">Nema attachmenta</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANALYZE BUTTON -->
+  <button class="btn-analyze" id="analyzeBtn" disabled onclick="handleAnalyze()">
+    <span>⟶ Analiziraj mejl</span>
+  </button>
+
+  <!-- PIPELINE -->
+  <div id="pipeline">
+    <div class="pipeline-title">// Analiza u toku</div>
+    <div class="stages" id="stages"></div>
+    <div class="console-wrap">
+      <div class="console-header">
+        <div class="console-dot" style="background:#ff5f57"></div>
+        <div class="console-dot" style="background:#febc2e"></div>
+        <div class="console-dot" style="background:#28c840"></div>
+        <div class="console-title">phishguard.log</div>
+      </div>
+      <div id="console-log"></div>
+    </div>
+  </div>
+
+  <div id="result"></div>
+</div>
+
+<script>
+const BACKEND_URL = 'http://localhost:8005/api/v1/analyze';
+let currentFile = null;
+let currentEml = null;
+
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+dropZone.onclick = () => fileInput.click();
+dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('dragging'); };
+dropZone.ondragleave = () => dropZone.classList.remove('dragging');
+dropZone.ondrop = (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragging');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+};
+fileInput.onchange = (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); };
+
+// ═══ EML PARSER ═══════════════════════════════════════════
+
+function parseEml(raw) {
+
+  // ── RFC2047 decoder (byte-level, multibyte UTF-8 safe) ────────────────────
+  function decodeRFC2047Word(charset, enc, data) {
+    try {
+      let bytes;
+      if (enc.toUpperCase() === 'B') {
+        bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+      } else {
+        const s = data.replace(/_/g, ' ');
+        const arr = [];
+        let i = 0;
+        while (i < s.length) {
+          if (s[i] === '=' && i + 2 < s.length && /^[0-9A-Fa-f]{2}$/.test(s.slice(i+1,i+3))) {
+            arr.push(parseInt(s.slice(i+1,i+3), 16)); i += 3;
+          } else { arr.push(s.charCodeAt(i)); i++; }
+        }
+        bytes = new Uint8Array(arr);
+      }
+      return new TextDecoder(charset).decode(bytes);
+    } catch(e) { return data; }
+  }
+
+  function decodeHeader(str) {
+    if (!str) return '';
+    const re = /=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g;
+    const parts = []; let prevEnd = 0; let m;
+    while ((m = re.exec(str)) !== null) {
+      const between = str.slice(prevEnd, m.index);
+      if (prevEnd > 0 && /^\s+$/.test(between)) { /* skip whitespace between encoded-words */ }
+      else parts.push(between);
+      parts.push(decodeRFC2047Word(m[1], m[2], m[3]));
+      prevEnd = m.index + m[0].length;
+    }
+    parts.push(str.slice(prevEnd));
+    return parts.join('');
+  }
+
+  // ── Quoted-Printable decoder (byte-level) ─────────────────────────────────
+  function decodeQP(str, charset) {
+    const joined = str.replace(/=\r?\n/g, '');
+    const arr = [];
+    let i = 0;
+    while (i < joined.length) {
+      if (joined[i] === '=' && i + 2 < joined.length && /^[0-9A-Fa-f]{2}$/.test(joined.slice(i+1,i+3))) {
+        arr.push(parseInt(joined.slice(i+1,i+3), 16)); i += 3;
+      } else { arr.push(joined.charCodeAt(i)); i++; }
+    }
+    try { return new TextDecoder(charset || 'UTF-8').decode(new Uint8Array(arr)); }
+    catch(e) { return joined; }
+  }
+
+  // ── Part body decoder ─────────────────────────────────────────────────────
+  function decodePart(body, enc, charset) {
+    enc = (enc || '').toLowerCase().trim();
+    charset = charset || 'UTF-8';
+    if (enc === 'quoted-printable') return decodeQP(body, charset);
+    if (enc === 'base64') {
+      try {
+        const bytes = Uint8Array.from(atob(body.replace(/\s/g, '')), c => c.charCodeAt(0));
+        return new TextDecoder(charset).decode(bytes);
+      } catch(e) { return body; }
+    }
+    return body; // 8bit/7bit already decoded by file.text()
+  }
+
+  // ── Header block parser ───────────────────────────────────────────────────
+  function parseHeaderBlock(text) {
+    const hdrs = {}; let lastKey = null;
+    for (const line of text.split('\n')) {
+      if (/^\s+/.test(line) && lastKey) { hdrs[lastKey] += ' ' + line.trim(); }
+      else {
+        const m = line.match(/^([^:]+):\s*(.*)/);
+        if (m) { lastKey = m[1].toLowerCase(); hdrs[lastKey] = m[2].replace(/\r$/, ''); }
+      }
+    }
+    return hdrs;
+  }
+
+  // ── Split top-level headers / body ───────────────────────────────────────
+  const normalized = raw.replace(/\r\n/g, '\n');
+  const blankIdx = normalized.indexOf('\n\n');
+  const headerBlock = blankIdx >= 0 ? normalized.slice(0, blankIdx) : normalized;
+  const bodyRaw     = blankIdx >= 0 ? normalized.slice(blankIdx + 2) : '';
+  const headers     = parseHeaderBlock(headerBlock);
+
+  const contentType = headers['content-type'] || '';
+  const boundaryMatch = contentType.match(/boundary="?([^";\r\n]+)"?/i);
+  const boundary = boundaryMatch ? boundaryMatch[1].trim() : null;
+
+  // ── MIME multipart extractor ──────────────────────────────────────────────
+  let bodyPlain = '';
+
+  if (boundary) {
+    const bEsc = boundary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Split on --boundary lines (with optional trailing whitespace/CRLF)
+    const parts = bodyRaw.split(new RegExp('(?:^|\n)--' + bEsc + '[ \t]*(?:\n|$)'));
+
+    const tryPart = (type) => {
+      for (const part of parts) {
+        if (!part.trim() || /^--/.test(part.trim())) continue;
+        const pBlank = part.indexOf('\n\n');
+        if (pBlank < 0) continue;
+        const pHeaders = parseHeaderBlock(part.slice(0, pBlank));
+        const pType    = (pHeaders['content-type'] || '').toLowerCase();
+        const pEnc     = (pHeaders['content-transfer-encoding'] || '');
+        const pCharset = (pType.match(/charset="?([^";\s]+)"?/i) || [])[1] || 'UTF-8';
+        if (pType.startsWith(type)) {
+          return decodePart(part.slice(pBlank + 2), pEnc, pCharset);
+        }
+      }
+      return null;
+    };
+
+    bodyPlain = tryPart('text/plain') || tryPart('text/') || '';
+  } else {
+    const enc     = headers['content-transfer-encoding'] || '';
+    const charset = (contentType.match(/charset="?([^";\s]+)"?/i) || [])[1] || 'UTF-8';
+    bodyPlain = decodePart(bodyRaw, enc, charset);
+  }
+
+  // Strip HTML entities and tags
+  bodyPlain = bodyPlain
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\s{3,}/g, '\n\n')
+    .trim();
+
+  // ── URL extraction ────────────────────────────────────────────────────────
+  const MAIL_INFRA = ['mailscanner.info', 'spamassassin.apache.org', 'spamhaus.org'];
+  const urlRegex = /https?:\/\/[^\s<>"'\)\]]+/g;
+  const urls = [...new Set(
+    (bodyPlain.match(urlRegex) || [])
+      .map(u => u.replace(/[.,;!?)\]>]+$/, '').replace(/=$/, ''))
+      .filter(u => {
+        try {
+          const host = new URL(u).hostname.toLowerCase().replace(/^www\./, '');
+          return !MAIL_INFRA.some(d => host === d || host.endsWith('.' + d));
+        } catch(e) { return false; }
+      })
+  )];
+
+  // ── Auth parsing ──────────────────────────────────────────────────────────
+  // Collect ALL authentication-results headers (there can be multiple)
+  const authLines = Object.entries(headers)
+    .filter(([k]) => k === 'authentication-results' || k === 'received-spf')
+    .map(([,v]) => v.toLowerCase()).join(' ');
+
+  const spf  = authLines.includes('spf=pass')  ? 'pass' : authLines.match(/spf=(fail|none|softfail)/)  ? 'fail' : null;
+  const dkim = authLines.includes('dkim=pass') ? 'pass' : authLines.includes('dkim=fail') ? 'fail' : null;
+  const dmarc= authLines.includes('dmarc=pass')? 'pass' : authLines.includes('dmarc=fail')? 'fail' : null;
+
+  // ── Attachment detection ──────────────────────────────────────────────────
+  const attachments = [];
+  const attRegex = /Content-Disposition:\s*attachment[^\n]*\n?(?:\s[^\n]*\n)*.*?filename\*?=["' ]?([^"'\n;]+)/gi;
+  let am;
+  while ((am = attRegex.exec(raw)) !== null) {
+    const filename = am[1].trim().replace(/["']/g, '');
+    const ext = filename.split('.').pop().toLowerCase();
+    const risky = ['exe','bat','cmd','vbs','ps1','docm','xlsm','pptm','js','jar','zip','rar'].includes(ext);
+    attachments.push({ filename, ext, risky });
+  }
+
+  // ── Language detection ────────────────────────────────────────────────────
+  const lang = /[а-яА-ЯёЁ]/.test(bodyPlain) ? 'sr-cyrl'
+             : /(nalog|hitno|banka|kliknite|vaš|poruka|potvrdi|verifikuj)/i.test(bodyPlain) ? 'sr' : 'en';
+
+  return {
+    from:    decodeHeader(headers['from']     || ''),
+    to:      decodeHeader(headers['to']       || ''),
+    replyTo: decodeHeader(headers['reply-to'] || ''),
+    subject: decodeHeader(headers['subject']  || ''),
+    date:    headers['date'] || '',
+    body: bodyPlain,
+    urls,
+    attachments,
+    auth: { spf, dkim, dmarc },
+    lang,
+  };
+}
+
+// ═══ POPULATE PREVIEW ═════════════════════════════════════
+
+function renderPreview(parsed, fileSize) {
+  // Stats
+  document.getElementById('prev-size').textContent = (fileSize / 1024).toFixed(1) + ' KB';
+  document.getElementById('prev-urlcount').textContent = parsed.urls.length;
+  document.getElementById('prev-attcount').textContent = parsed.attachments.length;
+
+  // Auth summary for stat
+  const { spf, dkim, dmarc } = parsed.auth;
+  const anyFail = spf === 'fail' || dkim === 'fail' || dmarc === 'fail';
+  const allPass = spf === 'pass' && dkim === 'pass';
+  const authEl = document.getElementById('prev-authstat');
+  if (allPass) { authEl.textContent = 'PASS'; authEl.className = 'stat-val c-green'; }
+  else if (anyFail) { authEl.textContent = 'FAIL'; authEl.className = 'stat-val c-red'; }
+  else { authEl.textContent = 'N/A'; authEl.className = 'stat-val c-dim'; }
+
+  // Header fields
+  const setField = (id, val, colorClass) => {
+    const el = document.getElementById(id);
+    el.textContent = val || '—';
+    if (colorClass) el.className = 'header-val ' + colorClass;
+  };
+
+  setField('prev-from', parsed.from);
+  setField('prev-to', parsed.to);
+
+  const replyEl = document.getElementById('prev-replyto');
+  if (parsed.replyTo) {
+    replyEl.textContent = parsed.replyTo;
+    // Check if reply-to domain differs from from domain
+    const fromDomain = (parsed.from.match(/@([\w.-]+)/) || [])[1] || '';
+    const replyDomain = (parsed.replyTo.match(/@([\w.-]+)/) || [])[1] || '';
+    if (fromDomain && replyDomain && fromDomain !== replyDomain) {
+      replyEl.className = 'header-val c-yellow';
+    }
+  } else {
+    replyEl.textContent = '—';
+  }
+
+  setField('prev-subject', parsed.subject);
+  setField('prev-date', parsed.date);
+
+  // Auth badges
+  const authRow = document.getElementById('prev-auth');
+  authRow.innerHTML = '';
+  [['SPF', parsed.auth.spf], ['DKIM', parsed.auth.dkim], ['DMARC', parsed.auth.dmarc]].forEach(([name, val]) => {
+    const badge = document.createElement('span');
+    badge.className = 'auth-badge ' + (val === 'pass' ? 'pass' : val === 'fail' ? 'fail' : 'none');
+    badge.innerHTML = (val === 'pass' ? '✓' : val === 'fail' ? '✕' : '—') + ' ' + name;
+    authRow.appendChild(badge);
+  });
+
+  // Body
+  document.getElementById('prev-body').textContent = parsed.body || '(prazno telo)';
+  document.getElementById('prev-lang').textContent = 'LANG: ' + parsed.lang.toUpperCase();
+
+  // URLs
+  const urlList = document.getElementById('prev-urls');
+  document.getElementById('prev-url-badge').textContent = parsed.urls.length + ' pronađeno';
+  if (parsed.urls.length) {
+    urlList.innerHTML = parsed.urls.slice(0, 8).map(url => {
+      const isHttp = url.startsWith('http://');
+      const hasSuspicious = /login|verify|secure|confirm|account/i.test(url);
+      const dotClass = (isHttp || hasSuspicious) ? 'c-yellow' : 'c-green';
+      const marker = (isHttp || hasSuspicious) ? '!' : '·';
+      return `<li class="url-item">
+        <span class="url-dot ${dotClass}" style="font-family:var(--mono);font-size:11px">${marker}</span>
+        <span class="url-text">${url}</span>
+      </li>`;
+    }).join('');
+    if (parsed.urls.length > 8) {
+      urlList.innerHTML += `<li style="font-family:var(--mono);font-size:10px;color:var(--dim);padding:6px 0">... i još ${parsed.urls.length - 8}</li>`;
+    }
+  } else {
+    urlList.innerHTML = '<li class="url-empty c-dim">Nema URL-ova u poruci</li>';
+  }
+
+  // Attachments
+  const attContainer = document.getElementById('prev-attachments');
+  document.getElementById('prev-att-badge').textContent = parsed.attachments.length + ' fajl' + (parsed.attachments.length === 1 ? '' : 'ova');
+  if (parsed.attachments.length) {
+    const icons = { pdf: '📄', doc: '📝', docm: '⚠️', xlsm: '⚠️', zip: '🗜', exe: '💀', default: '📎' };
+    attContainer.innerHTML = parsed.attachments.map(att => {
+      const icon = icons[att.ext] || icons.default;
+      return `<div class="att-item">
+        <span class="att-icon">${icon}</span>
+        <div class="att-info">
+          <div class="att-name">${att.filename}</div>
+          <div class="att-meta">.${att.ext.toUpperCase()}</div>
+        </div>
+        <span class="att-badge ${att.risky ? 'risky' : ''}">${att.risky ? 'RISKY EXT' : 'OK'}</span>
+      </div>`;
+    }).join('');
+  } else {
+    attContainer.innerHTML = '<div class="url-empty c-dim">Nema attachmenta</div>';
+  }
+
+  // Show section
+  document.getElementById('email-preview').style.display = 'block';
+}
+
+// ═══ FILE HANDLING ════════════════════════════════════════
+
+async function handleFile(file) {
+  if (!file.name.endsWith('.eml')) { alert('Please select a .eml file'); return; }
+  currentFile = file;
+  currentEml = await file.text();
+
+  // Update upload zone
+  dropZone.innerHTML = `
+    <div class="upload-icon" style="animation:none;font-size:36px;margin-bottom:12px">✅</div>
+    <div class="upload-text" style="font-size:15px">${file.name}</div>
+    <div class="upload-hint">SIZE: ${(file.size/1024).toFixed(1)} KB // READY FOR ANALYSIS</div>
+    <button style="
+      margin-top:14px;padding:6px 18px;background:transparent;
+      border:1px solid var(--border);color:var(--dim);
+      font-family:var(--mono);font-size:11px;cursor:pointer;letter-spacing:1px;
+    " onclick="event.stopPropagation();resetFileInput()">✕ Remove</button>
+    <input type="file" id="fileInput" accept=".eml" hidden>
+  `;
+  dropZone.style.borderColor = 'var(--accent)';
+  dropZone.style.borderStyle = 'solid';
+  dropZone.style.background = 'rgba(0,255,136,0.03)';
+  dropZone.classList.add('loaded');
+  document.getElementById('fileInput').onchange = (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); };
+
+  // Parse and render preview
+  const parsed = parseEml(currentEml);
+  renderPreview(parsed, file.size);
+
+  document.getElementById('analyzeBtn').disabled = false;
+}
+
+function resetFileInput() {
+  currentFile = null;
+  currentEml = null;
+  fileInput.value = '';
+  dropZone.innerHTML = `
+    <div class="upload-icon">📧</div>
+    <div class="upload-text">Privuci .eml fajl ili klikni da izabereš</div>
+    <div class="upload-hint">FORMAT: .eml (RFC 822) // MAX VELIČINA: 20MB // ATTACHMENT SCAN: ENABLED</div>
+    <input type="file" id="fileInput" accept=".eml" hidden>
+  `;
+  dropZone.style.borderColor = '';
+  dropZone.style.borderStyle = '';
+  dropZone.style.background = '';
+  dropZone.classList.remove('loaded');
+  document.getElementById('fileInput').onchange = (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); };
+  document.getElementById('email-preview').style.display = 'none';
+  document.getElementById('analyzeBtn').disabled = true;
+}
+
+// ═══ ANALYZE ══════════════════════════════════════════════
+
+async function handleAnalyze() {
+  if (!currentFile) return;
+  document.getElementById('analyzeBtn').disabled = true;
+  document.getElementById('result').style.display = 'none';
+  document.getElementById('pipeline').style.display = 'block';
+  await runAnalysis(currentFile);
+  document.getElementById('analyzeBtn').disabled = false;
+}
+
+// ═══ PIPELINE ═════════════════════════════════════════════
+
+const STAGES = [
+  { id: 'header', icon: '🔐', name: 'HEADER', label: 'SPF / DKIM / DMARC' },
+  { id: 'text', icon: '📝', name: 'TEXT', label: 'Keyword analiza' },
+  { id: 'url', icon: '🔗', name: 'URL', label: 'Heuristike + typosquatting' },
+  { id: 'attach', icon: '📎', name: 'ATTACHMENT', label: 'VBA macro scan' },
+];
+
+function buildStages() {
+  const grid = document.getElementById('stages');
+  grid.innerHTML = STAGES.map(s => `
+    <div class="stage" id="stage-${s.id}">
+      <div class="stage-icon">${s.icon}</div>
+      <div class="stage-name">${s.name}</div>
+      <div style="font-family:var(--mono);font-size:10px;color:var(--dim);margin-bottom:6px">${s.label}</div>
+      <div class="stage-score c-dim" id="score-${s.id}">--</div>
+      <div class="stage-bar"><div class="stage-bar-fill" id="bar-${s.id}"></div></div>
+    </div>`).join('');
+}
+
+function setStageActive(id) { document.getElementById(`stage-${id}`).classList.add('active'); }
+function setStageScore(id, score, color) {
+  const el = document.getElementById(`stage-${id}`);
+  el.classList.remove('active'); el.classList.add('done');
+  document.getElementById(`score-${id}`).textContent = score + '/100';
+  document.getElementById(`score-${id}`).className = 'stage-score ' + color;
+  const bar = document.getElementById(`bar-${id}`);
+  bar.style.background = color === 'c-red' ? 'var(--red)' : color === 'c-yellow' ? 'var(--yellow)' : 'var(--accent)';
+  setTimeout(() => { bar.style.width = score + '%'; }, 50);
+}
+function scoreColor(s) { return s >= 70 ? 'c-red' : s >= 35 ? 'c-yellow' : 'c-green'; }
+
+const logEl = document.getElementById('console-log');
+function clearLog() { logEl.innerHTML = ''; }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function typeLog(type, text, delay=12) {
+  const t = new Date();
+  const time = `${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}:${String(t.getSeconds()).padStart(2,'0')}`;
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  const timeSpan = document.createElement('span'); timeSpan.className = 'log-time'; timeSpan.textContent = time;
+  const textSpan = document.createElement('span'); textSpan.className = `log-${type}`;
+  const cursor = document.createElement('span'); cursor.className = 'log-cursor';
+  line.append(timeSpan, textSpan, cursor);
+  logEl.appendChild(line);
+  for (const ch of text) { textSpan.textContent += ch; logEl.scrollTop = logEl.scrollHeight; await sleep(delay); }
+  cursor.remove();
+}
+
+// ═══ MAIN RUN ═════════════════════════════════════════════
+
+async function runAnalysis(file) {
+  clearLog();
+  buildStages();
+
+  await typeLog('info', '▶ Čitanje .eml fajla...', 14);
+  const emlContent = currentEml || await file.text();
+  await sleep(300);
+  await typeLog('ok', `  Fajl učitan: ${file.name} (${(emlContent.length/1024).toFixed(1)} KB)`, 10);
+  await sleep(500);
+
+  await typeLog('info', '▶ Sending to backend for analysis...', 12);
+  await sleep(400);
+
+  let result;
+  try {
+    const response = await fetch(BACKEND_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ raw_eml: emlContent })
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    result = await response.json();
+    await typeLog('ok', '  Backend response received', 10);
+  } catch (error) {
+    await typeLog('err', `  Error: ${error.message}`, 10);
+    alert(`Error: ${error.message}`);
+    return;
+  }
+
+  await sleep(300);
+
+  // HEADER
+  setStageActive('header');
+  await typeLog('info', '▶ Header analiza: SPF/DKIM/DMARC...', 14);
+  await sleep(600);
+  const hdr = result.header_analysis;
+  await typeLog(hdr.spf_pass ? 'ok' : 'err', `  SPF: ${hdr.spf_pass ? 'Pass' : 'Fail'}`, 10);
+  await sleep(100);
+  await typeLog(hdr.dkim_pass ? 'ok' : 'err', `  DKIM: ${hdr.dkim_pass ? 'Pass' : 'Fail'}`, 10);
+  await sleep(100);
+  if (hdr.dmarc_pass !== null && hdr.dmarc_pass !== undefined) {
+    await typeLog(hdr.dmarc_pass ? 'ok' : 'warn', `  DMARC: ${hdr.dmarc_pass ? 'Pass' : 'Fail'}`, 10);
+    await sleep(100);
+  }
+  if (hdr.display_name_spoofing) {
+    await typeLog('err', '  ⚠ Display name spoofing!', 10);
+  }
+  if (hdr.reply_to_mismatch) {
+    await typeLog('warn', `  ⚠ Reply-To mismatch`, 10);
+  }
+  if (hdr.typosquatting_target) {
+    await typeLog('err', `  ⚠ Typosquatting: imitira '${hdr.typosquatting_target}'`, 10);
+  }
+  if (hdr.domain_age_days != null) {
+    const age = hdr.domain_age_days;
+    const years = Math.floor(age / 365);
+    const days = age % 365;
+    const ageStr = age < 30  ? `samo ${age} dana — veoma nov!`
+                 : age < 180 ? `${age} dana`
+                 : years > 0 ? `${years} god. ${days} dana`
+                 : `${age} dana`;
+    await typeLog(age < 180 ? 'warn' : 'ok', `  Starost domena: ${ageStr}`, 10);
+    await sleep(100);
+  }
+  if (hdr.score === 0 && (hdr.spf_pass === false || hdr.dkim_pass === false)) {
+    await typeLog('ok', '  ✓ Pouzdan pošiljalac — auth penali zanemareni', 10);
+  }
+  setStageScore('header', hdr.score, scoreColor(hdr.score));
+  await sleep(400);
+
+  // TEXT
+  setStageActive('text');
+  await typeLog('info', '▶ Text analiza: phishing keywords...', 12);
+  await sleep(500);
+  const txt = result.text_analysis;
+  await typeLog(txt.matched_keywords?.length?'warn':'ok',
+    `  ${txt.matched_keywords?.length||0} keywords detected [lang: ${txt.detected_language||'N/A'}]`, 12);
+  for (const kw of (txt.matched_keywords||[]).slice(0,3)) {
+    await typeLog('warn', `  ⚑ ${kw}`, 10); await sleep(80);
+  }
+  setStageScore('text', txt.score, scoreColor(txt.score));
+  // ML similarity log
+  const simScore = Math.round(result.text_analysis.similarity_score * 100);
+  const simRaw = Math.round(result.text_analysis.raw_similarity * 100);
+  if (simRaw > 0) {
+    const simLevel = simRaw >= 75 ? 'err' : simRaw >= 45 ? 'warn' : 'ok';
+    await typeLog(simLevel, `  [ML] Semantička sličnost: ${simRaw}% — skor doprinos: ${simScore}/100`, 10);
+  } else {
+    await typeLog('ok', `  [ML] Semantička sličnost: niska`, 10);
+  }
+
+  // URL
+  setStageActive('url');
+  const urlCount = result.url_analysis.urls_found?.length || 0;
+  await typeLog('info', `▶ URL analiza: ${urlCount} URL(s)...`, 12);
+  await sleep(500);
+  const url = result.url_analysis;
+
+  // VT/GSB rezultati
+  const malicious = url.malicious_urls || [];
+  const suspicious = url.suspicious_urls || [];
+  const vtDetections = url.vt_detections || {};
+
+  if (malicious.length) {
+    await typeLog('err', `  [VirusTotal/GSB] ${malicious.length} maliciozni URL:`, 10);
+    for (const u of malicious.slice(0, 2)) {
+      const det = vtDetections[u];
+      const suffix = det ? ` (${det} engine-a)` : '';
+      await typeLog('err', `    🚨 ${u.substring(0, 55)}${suffix}`, 8);
+      await sleep(80);
+    }
+  }
+  if (suspicious.length) {
+    await typeLog('warn', `  [Heuristika] ${suspicious.length} sumnjivi URL:`, 10);
+    for (const u of suspicious.slice(0, 2)) {
+      await typeLog('warn', `    ⚠ ${u.substring(0, 55)}`, 8);
+      await sleep(80);
+    }
+  }
+  if (!malicious.length && !suspicious.length) {
+    if (urlCount) await typeLog('ok', '  Svi URL-ovi izgledaju legitimno', 10);
+    else await typeLog('ok', '  Nema URL-ova u poruci', 10);
+  }
+  setStageScore('url', url.score, scoreColor(url.score));
+  await sleep(400);
+
+  // ATTACHMENT
+  setStageActive('attach');
+  await typeLog('info', `▶ Attachment scan: ${result.attachment_results?.length||0} file(s)...`, 12);
+  await sleep(500);
+  if (result.attachment_results?.length) {
+    for (const att of result.attachment_results) {
+      if (att.vt_malicious) {
+        await typeLog('err', `  💀 VirusTotal: ${att.filename} — MALICIOZNO`, 10);
+      }
+      if (att.has_macros) {
+        await typeLog('err', `  🚨 VBA makro detektovan: ${att.filename}`, 10);
+        // Ispiši indicators (auto-exec, sumnjivi API)
+        for (const ind of (att.macro_indicators || []).slice(0, 4)) {
+          await typeLog('warn', `     ⚑ ${ind}`, 8);
+          await sleep(40);
+        }
+        // Ispiši code preview
+        if (att.macro_code_preview?.length) {
+          await typeLog('warn', `     // VBA code preview:`, 8);
+          for (const line of att.macro_code_preview) {
+            await typeLog('err', `     ${line}`, 6);
+            await sleep(30);
+          }
+        }
+      } else {
+        await typeLog('ok', `  ✓ Clean: ${att.filename}`, 10);
+      }
+      await sleep(100);
+    }
+  } else {
+    await typeLog('ok', '  No attachments', 10);
+  }
+  const maxAttScore = Math.max(...(result.attachment_results||[]).map(a=>a.score), 0);
+  setStageScore('attach', maxAttScore, scoreColor(maxAttScore));
+  await sleep(500);
+
+  // FINAL
+  await typeLog('info', '▶ Aggregating signals...', 14);
+  await sleep(400);
+  const finalScore = result.risk_score;
+  const level = finalScore >= 70 ? 'OPASAN' : finalScore >= 35 ? 'SUMNJIV' : 'BEZBEDAN';
+  await typeLog(level==='OPASAN'?'err':level==='SUMNJIV'?'warn':'ok',
+    `  ══ VERDICT: ${level} [${finalScore}/100] ══`, 12);
+  await sleep(600);
+
+  renderResult(result);
+}
+
+// ═══ RENDER RESULT ════════════════════════════════════════
+
+function renderResult(result) {
+  const score = result.risk_score;
+  const level = score >= 70 ? 'dangerous' : score >= 35 ? 'suspicious' : 'safe';
+  const levelColor = score >= 70 ? 'var(--red)' : score >= 35 ? 'var(--yellow)' : 'var(--accent)';
+  const levelIcon = score >= 70 ? '🚨' : score >= 35 ? '⚠️' : '✅';
+  const levelText = score >= 70 ? 'OPASAN' : score >= 35 ? 'SUMNJIV' : 'BEZBEDAN';
+
+  const signalCard = (title, sc, findings) => {
+    const c = scoreColor(sc);
+    const fillColor = c==='c-red'?'var(--red)':c==='c-yellow'?'var(--yellow)':'var(--accent)';
+    return `
+      <div class="signal-card">
+        <div class="signal-header">
+          <span class="signal-name">${title}</span>
+          <span class="signal-score-num ${c}">${sc}/100</span>
+        </div>
+        <div class="signal-bar"><div class="signal-bar-fill" style="background:${fillColor}" data-width="${sc}"></div></div>
+        <div class="signal-findings">${findings}</div>
+      </div>`;
+  };
+
+  const hdr = result.header_analysis;
+  const spfLine = hdr.spf_pass
+    ? '<div class="finding-item"><span class="finding-dot c-green">✓</span><span class="c-dim">SPF Pass</span></div>'
+    : '<div class="finding-item"><span class="finding-dot c-red">✕</span><span class="c-dim">SPF Fail</span></div>';
+  const dkimLine = hdr.dkim_pass
+    ? '<div class="finding-item"><span class="finding-dot c-green">✓</span><span class="c-dim">DKIM Pass</span></div>'
+    : '<div class="finding-item"><span class="finding-dot c-red">✕</span><span class="c-dim">DKIM Fail</span></div>';
+  const dmarcLine = hdr.dmarc_pass === true
+    ? '<div class="finding-item"><span class="finding-dot c-green">✓</span><span class="c-dim">DMARC Pass</span></div>'
+    : hdr.dmarc_pass === false
+    ? '<div class="finding-item"><span class="finding-dot c-red">✕</span><span class="c-dim">DMARC Fail</span></div>'
+    : '';
+  const spoofLine = hdr.display_name_spoofing
+    ? '<div class="finding-item"><span class="finding-dot c-red">✕</span><span class="c-dim">Display name spoofing</span></div>' : '';
+  const replyLine = hdr.reply_to_mismatch
+    ? '<div class="finding-item"><span class="finding-dot c-yellow">!</span><span class="c-dim">Reply-To ≠ pošiljalac</span></div>' : '';
+  const reputationLine = (hdr.score === 0 && (hdr.spf_pass === false || hdr.dkim_pass === false))
+    ? '<div class="finding-item"><span class="finding-dot c-green">✓</span><span class="c-dim">Pouzdan pošiljalac — auth penali zanemareni</span></div>'
+    : hdr.score === 0
+    ? '<div class="finding-item"><span class="finding-dot c-green">✓</span><span class="c-dim">Nema sumnjivih signala</span></div>'
+    : '';
+  const hdrFindings = spfLine + dkimLine + dmarcLine + spoofLine + replyLine + reputationLine;
+
+  const txtFindings = (result.text_analysis.matched_keywords||[]).slice(0,4).map(kw =>
+    `<div class="finding-item"><span class="finding-dot c-yellow">!</span><span class="c-dim">${kw}</span></div>`
+  ).join('') || '<div class="c-dim">No phishing keywords</div>';
+
+  const allBadUrls = [
+    ...(result.url_analysis.malicious_urls||[]).map(u => ({ url: u, type: 'malicious' })),
+    ...(result.url_analysis.suspicious_urls||[]).map(u => ({ url: u, type: 'suspicious' })),
+  ];
+  const urlFindings = allBadUrls.slice(0,3).map(({ url, type }) =>
+    `<div class="finding-item">
+      <span class="finding-dot ${type === 'malicious' ? 'c-red' : 'c-yellow'}">${type === 'malicious' ? '✕' : '!'}</span>
+      <span class="c-dim">${url.substring(0,40)}...</span>
+    </div>`
+  ).join('') || '<div class="c-dim">No suspicious URLs</div>';
+
+  const attFindings = (result.attachment_results||[]).slice(0,3).map(a =>
+    `<div class="finding-item"><span class="finding-dot ${a.has_macros?'c-red':'c-green'}">${a.has_macros?'✕':'✓'}</span><span class="c-dim">${a.filename}</span></div>`
+  ).join('') || '<div class="c-dim">No attachments</div>';
+
+  const html = `
+    <div class="result-card ${level}" style="color:${levelColor}">
+      <div class="result-header">
+        <div class="result-score-block">
+          <div class="score-circle">
+            <div class="score-num">${score}</div>
+            <div class="score-label">/ 100</div>
+          </div>
+          <div class="result-verdict">${levelIcon} ${levelText}</div>
+        </div>
+        <div class="result-info">
+          <div class="result-status">${score>=70?'Phishing Detected':score>=35?'Suspicious Message':'Message Looks Safe'}</div>
+          <div class="result-explanation">${result.explanation_sr||''}</div>
+          <div class="result-advice" style="border-left-color:${levelColor}">${result.advice_sr||''}</div>
+        </div>
+      </div>
+      <div class="breakdown-title">// Analiza po komponentama</div>
+      <div class="breakdown-grid">
+        ${signalCard('🔐 HEADER', hdr.score, hdrFindings)}
+        ${signalCard('📝 TEXT', result.text_analysis.score, txtFindings)}
+        ${signalCard('🔗 URL', result.url_analysis.score, urlFindings)}
+        ${signalCard('📎 ATTACHMENT', Math.max(...(result.attachment_results||[]).map(a=>a.score),0), attFindings)}
+      </div>
+      <button class="reset-btn" onclick="resetUI()">↩ Nova analiza</button>
+    </div>`;
+
+  const resultEl = document.getElementById('result');
+  resultEl.innerHTML = html;
+  resultEl.style.display = 'block';
+  resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  setTimeout(() => {
+    document.querySelectorAll('.signal-bar-fill[data-width]').forEach(el => {
+      el.style.width = el.dataset.width + '%';
+    });
+  }, 100);
+}
+
+function resetUI() {
+  document.getElementById('pipeline').style.display = 'none';
+  document.getElementById('result').style.display = 'none';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+</script>
+</body>
+</html>

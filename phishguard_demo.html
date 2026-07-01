@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhishGuard — Detekcija Phishinga</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #080b0f;
+    --surface:  #0d1117;
+    --border:   #1c2333;
+    --muted:    #21262d;
+    --text:     #e6edf3;
+    --dim:      #7d8590;
+    --accent:   #00ff88;
+    --red:      #ff4757;
+    --yellow:   #ffc107;
+    --blue:     #58a6ff;
+    --mono:     'IBM Plex Mono', monospace;
+    --sans:     'Space Grotesk', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* GRID BACKGROUND */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,136,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,136,.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrap { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 24px 80px; }
+
+  /* HEADER */
+  header {
+    padding: 40px 0 32px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 40px;
+    display: flex; align-items: center; gap: 20px;
+  }
+  .logo-mark {
+    width: 48px; height: 48px;
+    border: 2px solid var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 20px; font-weight: 600;
+    color: var(--accent);
+    box-shadow: 0 0 20px rgba(0,255,136,.2), inset 0 0 20px rgba(0,255,136,.05);
+    flex-shrink: 0;
+  }
+  .logo-text { flex: 1; }
+  .logo-text h1 { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
+  .logo-text p { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-top: 3px; letter-spacing: .5px; }
+  .badge {
+    font-family: var(--mono); font-size: 10px; padding: 4px 10px;
+    border: 1px solid var(--accent); color: var(--accent);
+    letter-spacing: 1px; text-transform: uppercase;
+    animation: pulse-border 2s infinite;
+  }
+  @keyframes pulse-border {
+    0%,100% { box-shadow: 0 0 0 0 rgba(0,255,136,.4); }
+    50%      { box-shadow: 0 0 0 6px rgba(0,255,136,0); }
+  }
+
+  /* EXAMPLE SELECTOR */
+  .examples-label {
+    font-family: var(--mono); font-size: 11px; color: var(--dim);
+    letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px;
+  }
+  .examples {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 28px;
+  }
+  .example-btn {
+    font-family: var(--mono); font-size: 12px; padding: 8px 14px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--dim); cursor: pointer;
+    transition: all .2s;
+    white-space: nowrap;
+  }
+  .example-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(0,255,136,.05); }
+  .example-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(0,255,136,.08); }
+
+  /* INPUT AREA */
+  .input-section { margin-bottom: 28px; }
+  .field-label {
+    font-family: var(--mono); font-size: 11px; color: var(--dim);
+    letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .field-label::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+
+  .fields-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .field-group { display: flex; flex-direction: column; gap: 6px; }
+  .field-group label { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+  input[type=text], textarea {
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--mono); font-size: 13px;
+    padding: 10px 14px; width: 100%;
+    outline: none; transition: border-color .2s;
+    resize: vertical;
+  }
+  input[type=text]:focus, textarea:focus { border-color: var(--accent); }
+  textarea { min-height: 140px; line-height: 1.6; }
+
+  /* ANALYZE BUTTON */
+  .btn-analyze {
+    width: 100%; padding: 16px;
+    background: transparent; border: 2px solid var(--accent);
+    color: var(--accent); font-family: var(--mono); font-size: 14px;
+    font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+    cursor: pointer; position: relative; overflow: hidden;
+    transition: all .2s;
+  }
+  .btn-analyze::before {
+    content: ''; position: absolute; inset: 0;
+    background: var(--accent); transform: translateX(-101%);
+    transition: transform .3s ease;
+  }
+  .btn-analyze:hover::before { transform: translateX(0); }
+  .btn-analyze:hover { color: var(--bg); }
+  .btn-analyze:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-analyze span { position: relative; z-index: 1; }
+
+  /* PIPELINE STAGES */
+  #pipeline { display: none; margin-top: 36px; }
+  .pipeline-title {
+    font-family: var(--mono); font-size: 11px; color: var(--dim);
+    letter-spacing: 1px; text-transform: uppercase; margin-bottom: 20px;
+  }
+
+  .stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 28px; }
+  @media(max-width:700px) { .stages { grid-template-columns: 1fr 1fr; } .fields-row { grid-template-columns: 1fr; } }
+
+  .stage {
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 16px; position: relative; overflow: hidden;
+    opacity: .35; transition: opacity .3s;
+  }
+  .stage.active { opacity: 1; border-color: var(--blue); }
+  .stage.done   { opacity: 1; border-color: var(--accent); }
+  .stage.done::after {
+    content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+    background: var(--accent);
+    animation: fill-bar .6s ease forwards;
+  }
+  @keyframes fill-bar { from { transform: scaleX(0); transform-origin: left; } to { transform: scaleX(1); } }
+
+  .stage-icon { font-size: 20px; margin-bottom: 8px; }
+  .stage-name { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-bottom: 4px; }
+  .stage-score {
+    font-family: var(--mono); font-size: 24px; font-weight: 600;
+    opacity: 0; transition: opacity .4s;
+  }
+  .stage.done .stage-score { opacity: 1; }
+  .stage-bar {
+    height: 3px; background: var(--muted); margin-top: 10px; overflow: hidden;
+  }
+  .stage-bar-fill { height: 100%; width: 0; transition: width .8s ease; }
+
+  /* SCAN LINE ANIMATION */
+  .stage.active::before {
+    content: ''; position: absolute; top: -2px; left: 0; right: 0; height: 2px;
+    background: var(--blue); box-shadow: 0 0 8px var(--blue);
+    animation: scan-line .8s linear infinite;
+  }
+  @keyframes scan-line { 0% { top: -2px; } 100% { top: 100%; } }
+
+  /* CONSOLE LOG */
+  .console-wrap {
+    background: var(--surface); border: 1px solid var(--border);
+    margin-bottom: 28px; overflow: hidden;
+  }
+  .console-header {
+    padding: 8px 14px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .console-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .console-title { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+  #console-log {
+    font-family: var(--mono); font-size: 12px; padding: 14px;
+    height: 160px; overflow-y: auto; line-height: 1.8;
+  }
+  .log-line { display: flex; gap: 10px; }
+  .log-time { color: var(--dim); flex-shrink: 0; }
+  .log-ok   { color: var(--accent); }
+  .log-warn { color: var(--yellow); }
+  .log-err  { color: var(--red); }
+  .log-info { color: var(--blue); }
+  .log-cursor { display: inline-block; width: 8px; height: 14px; background: var(--accent); animation: blink .7s step-end infinite; vertical-align: middle; }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+
+  /* RESULT CARD */
+  #result { display: none; }
+  .result-card {
+    border: 2px solid var(--border); padding: 32px;
+    position: relative; overflow: hidden;
+    animation: reveal-card .5s ease forwards;
+  }
+  @keyframes reveal-card { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+  .result-card.dangerous { border-color: var(--red); }
+  .result-card.suspicious { border-color: var(--yellow); }
+  .result-card.safe { border-color: var(--accent); }
+
+  .result-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .result-card.dangerous::before { background: var(--red); box-shadow: 0 0 20px var(--red); }
+  .result-card.suspicious::before { background: var(--yellow); box-shadow: 0 0 20px var(--yellow); }
+  .result-card.safe::before { background: var(--accent); box-shadow: 0 0 20px var(--accent); }
+
+  .result-header { display: flex; align-items: flex-start; gap: 24px; margin-bottom: 28px; }
+  .result-score-block { text-align: center; flex-shrink: 0; }
+  .score-circle {
+    width: 100px; height: 100px; border-radius: 50%;
+    border: 3px solid currentColor; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; margin-bottom: 8px;
+    position: relative;
+  }
+  .score-num {
+    font-family: var(--mono); font-size: 30px; font-weight: 600;
+    line-height: 1; opacity: 0;
+    animation: count-up 1s ease .3s forwards;
+  }
+  @keyframes count-up { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: scale(1); } }
+  .score-label { font-family: var(--mono); font-size: 9px; letter-spacing: 1px; color: var(--dim); }
+  .result-verdict { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; }
+
+  .result-info { flex: 1; }
+  .result-status { font-size: 28px; font-weight: 700; margin-bottom: 8px; line-height: 1.2; }
+  .result-explanation {
+    font-size: 15px; line-height: 1.7; color: #c9d1d9; margin-bottom: 16px;
+  }
+  .result-advice {
+    background: rgba(255,255,255,.04); border-left: 3px solid currentColor;
+    padding: 12px 16px; font-size: 14px; line-height: 1.6;
+  }
+
+  /* SIGNAL BREAKDOWN */
+  .breakdown-title {
+    font-family: var(--mono); font-size: 11px; color: var(--dim);
+    letter-spacing: 1px; text-transform: uppercase; margin-bottom: 16px; margin-top: 28px;
+  }
+  .breakdown-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media(max-width:600px) { .breakdown-grid { grid-template-columns: 1fr; } }
+
+  .signal-card {
+    background: var(--surface); border: 1px solid var(--border); padding: 16px;
+  }
+  .signal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .signal-name { font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  .signal-score-num { font-family: var(--mono); font-size: 16px; font-weight: 600; }
+
+  .signal-bar { height: 4px; background: var(--muted); overflow: hidden; margin-bottom: 10px; }
+  .signal-bar-fill { height: 100%; transform: scaleX(0); transform-origin: left; transition: transform 1s ease .5s; }
+
+  .signal-findings { font-family: var(--mono); font-size: 11px; line-height: 1.8; }
+  .finding-item { display: flex; gap: 6px; }
+  .finding-dot { flex-shrink: 0; margin-top: 2px; }
+
+  /* COLORS */
+  .c-red    { color: var(--red); }
+  .c-yellow { color: var(--yellow); }
+  .c-green  { color: var(--accent); }
+  .c-blue   { color: var(--blue); }
+  .c-dim    { color: var(--dim); }
+  .bg-red-glow { box-shadow: 0 0 30px rgba(255,71,87,.15); }
+  .bg-yellow-glow { box-shadow: 0 0 30px rgba(255,193,7,.12); }
+  .bg-green-glow { box-shadow: 0 0 30px rgba(0,255,136,.1); }
+
+  .reset-btn {
+    margin-top: 24px; font-family: var(--mono); font-size: 12px;
+    color: var(--dim); background: none; border: 1px solid var(--border);
+    padding: 8px 20px; cursor: pointer; letter-spacing: 1px;
+    transition: all .2s;
+  }
+  .reset-btn:hover { color: var(--text); border-color: var(--dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo-mark">PG</div>
+    <div class="logo-text">
+      <h1>PhishGuard</h1>
+      <p>PHISHING DETECTION FOR LOCAL LANGUAGES // SRB/HR/BS</p>
+    </div>
+    <div class="badge">LIVE DEMO</div>
+  </header>
+
+  <!-- EXAMPLE SELECTOR -->
+  <div class="examples-label">// Učitaj primer</div>
+  <div class="examples" id="examples"></div>
+
+  <!-- INPUT FORM -->
+  <div class="input-section">
+    <div class="field-label">Email za analizu</div>
+    <div class="fields-row">
+      <div class="field-group">
+        <label>From:</label>
+        <input type="text" id="f-sender" placeholder="Ime Prezime &lt;email@domen.com&gt;">
+      </div>
+      <div class="field-group">
+        <label>Reply-To:</label>
+        <input type="text" id="f-replyto" placeholder="(opciono)">
+      </div>
+    </div>
+    <div class="field-group" style="margin-bottom:12px">
+      <label>Subject:</label>
+      <input type="text" id="f-subject" placeholder="Naslov poruke...">
+    </div>
+    <div class="field-group">
+      <label>Body:</label>
+      <textarea id="f-body" placeholder="Telo poruke..."></textarea>
+    </div>
+  </div>
+
+  <button class="btn-analyze" id="btn" onclick="runAnalysis()">
+    <span>⟶ Analiziraj Email</span>
+  </button>
+
+  <!-- PIPELINE -->
+  <div id="pipeline">
+    <div class="pipeline-title">// Pipeline analiza u toku</div>
+    <div class="stages" id="stages-grid"></div>
+
+    <div class="console-wrap">
+      <div class="console-header">
+        <div class="console-dot" style="background:#ff5f57"></div>
+        <div class="console-dot" style="background:#febc2e"></div>
+        <div class="console-dot" style="background:#28c840"></div>
+        <div class="console-title">phishguard.log</div>
+      </div>
+      <div id="console-log"></div>
+    </div>
+  </div>
+
+  <!-- RESULT -->
+  <div id="result"></div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  PRIMERI
+// ═══════════════════════════════════════════════════════════
+const EXAMPLES = [
+  {
+    label: "🏦 Bankarski phishing",
+    sender: "Raiffeisen Bank <support@raiffeisen-secure.xyz>",
+    replyto: "harvest@evil-collector.ru",
+    subject: "HITNO: Vaš nalog je blokiran!",
+    body: `Poštovani korisniče,
+
+Vaš bankovski nalog je privremeno blokiran zbog sumnjive aktivnosti.
+Morate HITNO potvrditi vaše podatke u roku od 24 sata kako biste sprečili trajno zatvaranje naloga.
+
+Kliknite ovde da biste verifikovali: http://raiffeisen-secure.xyz/login?token=abc123
+
+Biće vam potrebni: broj kartice, CVV kod i PIN kod.
+
+Raiffeisen Bank tim`,
+    headers: {"authentication-results": "spf=fail dkim=fail dmarc=fail"},
+  },
+  {
+    label: "🎁 Nagrada / lottery",
+    sender: "MTS Nagradna Igra <nagrada@mts-rewards-official.com>",
+    replyto: "",
+    subject: "Čestitamo! Slučajno ste odabrani kao dobitnik!",
+    body: `Poštovani,
+
+Slučajno ste odabrani kao dobitnik nagrade — iPhone 16 Pro!
+
+Da biste preuzeli nagradu, potrebno je da potvrdite vaše lične podatke i broj lične karte u roku od 48 sati.
+
+Kliknite ovde: https://bit.ly/mts-nagrada-2025
+
+MTS tim`,
+    headers: {},
+  },
+  {
+    label: "📦 Lažna dostava",
+    sender: "PostaRS Dostava <noreply@posta-rs-tracking.com>",
+    replyto: "fee@collect-rs.xyz",
+    subject: "Vaš paket je zadržan na carini — potrebno plaćanje",
+    body: `Poštovani,
+
+Vaš paket sa tracking brojem RS849201847RS je zadržan na carini.
+Carinska taksa iznosi 450 RSD i mora biti plaćena hitno kako bi paket bio isporučen.
+
+Platite ovde: http://posta-rs-tracking.com/placanje?id=RS849201847RS
+
+Ako ne platite u roku od 24 sata, paket će biti vraćen pošiljaocu.
+
+Pošta Srbije`,
+    headers: {},
+  },
+  {
+    label: "✅ Legitiman email",
+    sender: "Kupindo <noreply@kupindo.com>",
+    replyto: "",
+    subject: "Potvrda vaše narudžbine #SR-2025-78542",
+    body: `Hvala vam na kupovini!
+
+Vaša narudžbina #SR-2025-78542 je uspešno primljena i prosleđena prodavcu.
+Očekivano vreme isporuke: 3-5 radnih dana.
+
+Za sva pitanja kontaktirajte nas putem Kupindo poruka.
+
+Kupindo tim`,
+    headers: {"authentication-results": "spf=pass dkim=pass dmarc=pass"},
+  },
+];
+
+// ═══════════════════════════════════════════════════════════
+//  ANALIZA ENGINE (JavaScript port)
+// ═══════════════════════════════════════════════════════════
+const LEET = {'0':'o','1':'i','3':'e','4':'a','5':'s','6':'g','7':'t','9':'g'};
+const TRUSTED = ["raiffeisenbank.rs","unicreditbank.rs","kombank.com","paypal.com",
+  "microsoft.com","google.com","apple.com","mts.rs","telekom.rs","posta.rs","gov.rs"];
+const PHISHING_SUFFIXES = ['-secure','-security','-login','-verify','-account',
+  '-bank','-online','-portal','-support','-alert','-update','-service'];
+const FREE_HOSTS = ['bit.ly','tinyurl.com','goo.gl','ngrok.io','000webhostapp.com'];
+const BANK_KW = ['bank','secure','login','verify','account','paypal',
+  'raiffeisen','unicredit','microsoft','google','apple'];
+
+function levenshtein(a, b) {
+  const m = a.length, n = b.length;
+  let prev = [...Array(n+1).keys()];
+  for (let i=0; i<m; i++) {
+    let curr = [i+1];
+    for (let j=0; j<n; j++)
+      curr.push(Math.min(prev[j+1]+1, curr[j]+1, prev[j]+(a[i]!==b[j]?1:0)));
+    prev = curr;
+  }
+  return prev[n];
+}
+
+function normalizeLeet(s) { return s.split('').map(c=>LEET[c]||c).join(''); }
+
+function parseSender(s) {
+  if (!s) return ['',''];
+  const m = s.match(/^(.*?)\s*<([^>]+)>$/);
+  if (m) return [m[1].replace(/"/g,'').trim(), m[2].trim()];
+  if (s.includes('@')) return ['', s.trim()];
+  return ['',''];
+}
+
+function extractDomain(email) { return email.includes('@') ? email.split('@').pop().toLowerCase() : null; }
+
+function typosquattingCheck(domain) {
+  if (!domain) return null;
+  let base = domain.split('.')[0].toLowerCase();
+  for (const s of PHISHING_SUFFIXES) if (base.endsWith(s)) { base = base.slice(0,-s.length); break; }
+  const baseNorm = normalizeLeet(base);
+  for (const t of TRUSTED) {
+    const tb = t.split('.')[0].toLowerCase();
+    const d = Math.min(levenshtein(base,tb), levenshtein(baseNorm,tb));
+    if (d > 0 && d <= 2) return t;
+    if (baseNorm === tb && base !== tb) return t;
+  }
+  return null;
+}
+
+function analyzeHeaders(parsed) {
+  let score = 0; const findings = [];
+  const h = Object.values(parsed.headers||{}).join(' ').toLowerCase();
+  const spfPass = h.includes('spf=pass') ? true : (h.match(/spf=(fail|none|softfail)/) ? false : null);
+  const dkimPass = h.includes('dkim=pass') ? true : (h.includes('dkim=fail') ? false : null);
+  const dmarcPass = h.includes('dmarc=pass') ? true : (h.includes('dmarc=fail') ? false : null);
+  if (spfPass===false) { score+=25; findings.push({type:'err', text:'SPF fail — domen nije autorizovan'}); }
+  else if (spfPass) findings.push({type:'ok', text:'SPF pass'});
+  if (dkimPass===false) { score+=20; findings.push({type:'err', text:'DKIM fail — potpis nije validan'}); }
+  else if (dkimPass) findings.push({type:'ok', text:'DKIM pass'});
+  if (dmarcPass===false) { score+=15; findings.push({type:'err', text:'DMARC fail'}); }
+  if (parsed.replyMismatch) { score+=20; findings.push({type:'warn', text:`Reply-To ≠ sender (${parsed.replyEmail.split('@').pop()})`}); }
+  if (parsed.spoofing) { score+=25; findings.push({type:'err', text:'Display name spoofing detektovan'}); }
+  if (parsed.typosquatting) { score+=30; findings.push({type:'err', text:`Typosquatting: '${parsed.senderDomain}' ≈ '${parsed.typosquatting}'`}); }
+  return { score: Math.min(score,100), findings };
+}
+
+const PATTERNS = [
+  [/\bhitno\b/i, "urgentnost: hitno", 15],
+  [/\bneodložno\b/i, "urgentnost: neodložno", 15],
+  [/\b(24|48|72)\s*sata?\b/i, "urgentnost: sat-rok", 20],
+  [/\bu roku od \d+/i, "urgentnost: vremenski rok", 15],
+  [/\bnalog\s*(je\s*)?(blokiran|suspendovan|zaključan)/i, "nalog: blokiran", 35],
+  [/\bpotvrdite\s+(vaš|vašu|vaše)\s+nalog/i, "nalog: potvrda tražena", 35],
+  [/\bverifi(kujte|kacija)\b/i, "nalog: verifikacija", 25],
+  [/\bneovlašćen[ae]?\s+transakcij[ae]/i, "finansije: neovl. transakcija", 40],
+  [/\bračun\s*(je\s*)?(blokiran|zamrznut)/i, "finansije: račun blokiran", 35],
+  [/\bcvv\b/i, "finansije: CVV kod tražen", 30],
+  [/\bpin\s*kod\b/i, "finansije: PIN tražen", 20],
+  [/\bzaštitn[ie]\s+kod\b/i, "finansije: zaštitni kod", 25],
+  [/\bbanka\s*(vas\s*)?obaveštava\b/i, "banka: lažno obaveštenje", 30],
+  [/\bdobitn[ik]\s+ste\b/i, "nagrada: dobitnik ste", 35],
+  [/\bslučajno\s+odabran\b/i, "nagrada: slučajno odabran", 40],
+  [/\bklikni(te)?\s+(ovde|ovdje|na\s+link)/i, "akcija: klikni ovde", 20],
+  [/\bJMBG\b/, "podaci: JMBG tražen", 35],
+  [/\bbroj\s+lične\s+karte\b/i, "podaci: broj LK tražen", 40],
+  [/\bpaket\s+(čeka|zadržan)\b/i, "dostava: paket zadržan", 25],
+  [/\bcarinsk[ae]\s+taksa\b/i, "dostava: carinska taksa", 30],
+  [/\bplatite\s+(odmah|hitno|sada)\b/i, "finansije: hitno plaćanje", 25],
+];
+
+function analyzeText(subject, body) {
+  const text = `${subject} ${body}`;
+  const matched = [];
+  let score = 0;
+  for (const [rx, label, w] of PATTERNS) {
+    if (rx.test(text)) { matched.push([label, w]); score += w; }
+  }
+  const letters = text.match(/[a-zA-ZčćžšđČĆŽŠĐ]/g) || [];
+  const caps = letters.filter(c => c === c.toUpperCase() && c.match(/[A-ZČĆŽŠĐ]/)).length;
+  if (caps / Math.max(letters.length, 1) > 0.3) { score += 15; matched.push(['tekst: previše CAPS', 15]); }
+  const lang = /[а-яА-Я]/.test(text) ? 'sr-cyrl' : (/(nalog|hitno|banka|kliknite|vaš)/i.test(text) ? 'sr-latn' : 'en');
+  return { score: Math.min(score, 100), matched, lang };
+}
+
+function extractUrls(text) {
+  const regex = /https?:\/\/[^\s<>"'\)\]]+/g;
+  return [...new Set((text.match(regex)||[]).map(u=>u.replace(/[.,;!?)\]>]+$/,'')))];
+}
+
+function analyzeUrls(urls) {
+  const findings = []; let score = 0;
+  for (const url of urls) {
+    try {
+      const u = new URL(url);
+      const h = u.hostname.toLowerCase();
+      const flags = [];
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) flags.push("IP adresa umesto domena");
+      if ((h.match(/\./g)||[]).length > 3) flags.push("previše subdomaina");
+      if (url.includes('@')) flags.push("@ trik za skrivanje domena");
+      if (u.protocol==='http:' && BANK_KW.some(k=>h.includes(k))) flags.push("HTTP (ne HTTPS) za fin. sajt");
+      if (FREE_HOSTS.some(f=>h===f||h.endsWith('.'+f))) flags.push("URL shortener / free hosting");
+      if (BANK_KW.some(k=>h.includes(k)) && !BANK_KW.some(k=>h.endsWith(k+'.com')||h.endsWith(k+'.rs')))
+        flags.push("lažni bankarski domen");
+      if (url.length > 120) flags.push("neobično dugačak URL");
+      if (flags.length) { findings.push({url, flags}); score += 20*flags.length; }
+    } catch(e) {}
+  }
+  return { score: Math.min(score,100), findings };
+}
+
+function parseEmail(sender, replyto, subject, body, headers) {
+  const [dispName, senderEmail] = parseSender(sender);
+  const senderDomain = extractDomain(senderEmail) || '';
+  const [, replyEmail] = parseSender(replyto || '');
+  const replyDomain = extractDomain(replyEmail) || '';
+  const spoofing = dispName && /[\w.+\-]+@[\w.\-]+\.\w+/.test(dispName)
+    ? extractDomain(dispName) !== senderDomain : false;
+  return {
+    subject, sender, senderEmail, senderDomain,
+    replyEmail, replyMismatch: !!(replyDomain && senderDomain && replyDomain !== senderDomain),
+    spoofing, typosquatting: typosquattingCheck(senderDomain),
+    body, headers: headers||{},
+    urls: extractUrls(body)
+  };
+}
+
+function aggregate(hdr, txt, url) {
+  let score = Math.round(hdr.score*.30 + txt.score*.35 + url.score*.35);
+  if (txt.score >= 60) score = Math.max(score, 40);
+  if (url.score >= 80 || hdr.score >= 80) score = Math.max(score, 75);
+  return Math.min(score, 100);
+}
+
+function generateExplanation(level, score, hdr, txt, url) {
+  const reasons = [];
+  hdr.findings.filter(f=>f.type==='err'||f.type==='warn').slice(0,2).forEach(f=>reasons.push(f.text));
+  if (txt.matched.length) {
+    const top = txt.matched.sort((a,b)=>b[1]-a[1]).slice(0,3).map(m=>m[0]).join(', ');
+    reasons.push(`Phishing fraze: ${top}`);
+  }
+  if (url.findings.length) reasons.push(`Sumnjivi URL-ovi: ${url.findings.length} detektovan${url.findings.length>1?'a':''}`);
+
+  if (level === 'OPASAN') return {
+    explanation: `Ova poruka je veoma opasna (skor: ${score}/100). Sadrži jasne znakove phishing napada — kombinacija lažnog pošiljaoca, urgentnog jezika i sumnjivih linkova je tipičan obrazac napada koji cilja korisnike u regionu.` + (reasons.length ? ` Detektovano: ${reasons.slice(0,2).join('; ')}.` : ''),
+    advice: "⛔ Ne klikajte ni na jedan link. Ne unosite lozinku, broj kartice, CVV ni PIN kod. Prijavite poruku kao phishing i odmah je obrišite."
+  };
+  if (level === 'SUMNJIV') return {
+    explanation: `Ova poruka je sumnjiva (skor: ${score}/100) i zahteva opreznost.` + (reasons.length ? ` Razlozi: ${reasons.slice(0,2).join('; ')}.` : ' Nekoliko indikatora ukazuje na potencijalni phishing napad.'),
+    advice: "⚠️ Pre nego što kliknete na bilo šta, kontaktirajte pošiljaoca direktno putem zvaničnog broja telefona ili sajta — ne koristite kontakt iz ove poruke."
+  };
+  return {
+    explanation: `Ova poruka izgleda legitimno (skor: ${score}/100). Nismo detektovali jasne znakove phishinga — header autentifikacija prolazi, nema urgentnog jezika ni sumnjivih linkova.`,
+    advice: "✅ Možete nastaviti normalno. I dalje budite oprezni i ne delite lozinke ni finansijske podatke ni sa kim."
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════════════════════
+let logInterval = null;
+const logEl = document.getElementById('console-log');
+
+function addLog(type, text) {
+  const t = new Date(); const time = `${String(t.getMinutes()).padStart(2,'0')}:${String(t.getSeconds()).padStart(2,'0')}.${String(t.getMilliseconds()).slice(0,2)}`;
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.innerHTML = `<span class="log-time">${time}</span><span class="log-${type}">${text}</span>`;
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function clearLog() { logEl.innerHTML = ''; }
+
+const STAGE_DEFS = [
+  { id: 's-header', icon: '🔐', name: 'HEADER', label: 'SPF / DKIM / DMARC' },
+  { id: 's-text',   icon: '📝', name: 'TEXT',   label: 'Keyword analiza' },
+  { id: 's-url',    icon: '🔗', name: 'URL',    label: 'Heuristike' },
+  { id: 's-llm',    icon: '🧠', name: 'LLM',    label: 'Agregacija' },
+];
+
+function buildStages() {
+  const grid = document.getElementById('stages-grid');
+  grid.innerHTML = STAGE_DEFS.map(s => `
+    <div class="stage" id="${s.id}">
+      <div class="stage-icon">${s.icon}</div>
+      <div class="stage-name">${s.name}</div>
+      <div style="font-family:var(--mono);font-size:10px;color:var(--dim);margin-bottom:6px">${s.label}</div>
+      <div class="stage-score c-dim" id="${s.id}-score">--</div>
+      <div class="stage-bar"><div class="stage-bar-fill" id="${s.id}-bar"></div></div>
+    </div>`).join('');
+}
+
+function setStageActive(id) {
+  document.getElementById(id).classList.add('active');
+}
+function setStageScore(id, score, color) {
+  const el = document.getElementById(id);
+  el.classList.remove('active'); el.classList.add('done');
+  const scoreEl = document.getElementById(`${id}-score`);
+  scoreEl.textContent = score + '/100';
+  scoreEl.className = 'stage-score ' + color;
+  const bar = document.getElementById(`${id}-bar`);
+  bar.style.background = color === 'c-red' ? 'var(--red)' : color === 'c-yellow' ? 'var(--yellow)' : 'var(--accent)';
+  setTimeout(() => { bar.style.transform = `scaleX(${score/100})`; bar.style.transition = 'transform .8s ease'; }, 50);
+}
+function scoreColor(s) { return s >= 70 ? 'c-red' : s >= 35 ? 'c-yellow' : 'c-green'; }
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function typeLog(type, text, delay=18) {
+  const t = new Date();
+  const time = `${String(t.getMinutes()).padStart(2,'0')}:${String(t.getSeconds()).padStart(2,'0')}.${String(t.getMilliseconds()).slice(0,2)}`;
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  const timeSpan = document.createElement('span');
+  timeSpan.className = 'log-time'; timeSpan.textContent = time;
+  const textSpan = document.createElement('span');
+  textSpan.className = `log-${type}`;
+  const cursor = document.createElement('span');
+  cursor.className = 'log-cursor';
+  line.append(timeSpan, textSpan, cursor);
+  logEl.appendChild(line);
+  for (const ch of text) {
+    textSpan.textContent += ch;
+    logEl.scrollTop = logEl.scrollHeight;
+    await sleep(delay);
+  }
+  cursor.remove();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  MAIN ANALYSIS
+// ═══════════════════════════════════════════════════════════
+async function runAnalysis() {
+  const sender  = document.getElementById('f-sender').value.trim();
+  const replyto = document.getElementById('f-replyto').value.trim();
+  const subject = document.getElementById('f-subject').value.trim();
+  const body    = document.getElementById('f-body').value.trim();
+  if (!sender && !subject && !body) { alert('Unesite bar pošiljaoca, naslov ili telo poruke.'); return; }
+
+  const btn = document.getElementById('btn');
+  btn.disabled = true;
+  document.getElementById('result').style.display = 'none';
+  document.getElementById('result').innerHTML = '';
+  document.getElementById('pipeline').style.display = 'block';
+  clearLog();
+  buildStages();
+
+  // Pass example headers if active
+  const activeEx = document.querySelector('.example-btn.active');
+  const exIdx = activeEx ? parseInt(activeEx.dataset.idx) : -1;
+  const headers = exIdx >= 0 ? EXAMPLES[exIdx].headers : {};
+
+  const parsed = parseEmail(sender, replyto, subject, body, headers);
+
+  // ─── STAGE 1: HEADER ───────────────────────────────────
+  setStageActive('s-header');
+  await typeLog('info', '▶ Header analiza: provera SPF/DKIM/DMARC...', 14);
+  await sleep(600);
+
+  const hdr = analyzeHeaders(parsed);
+  for (const f of hdr.findings) {
+    await typeLog(f.type==='ok'?'ok':f.type==='err'?'err':'warn', `  ${f.text}`, 10);
+    await sleep(80);
+  }
+  if (!hdr.findings.length) await typeLog('ok', '  Nema sumnjivosti u headerima', 10);
+  setStageScore('s-header', hdr.score, scoreColor(hdr.score));
+  await sleep(300);
+
+  // ─── STAGE 2: TEXT ─────────────────────────────────────
+  setStageActive('s-text');
+  await typeLog('info', '▶ Text analiza: skeniranje srpskih phishing pattern-a...', 12);
+  await sleep(500);
+
+  const txt = analyzeText(subject, body);
+  await typeLog(txt.matched.length?'warn':'ok',
+    `  ${txt.matched.length} phishing pattern-a detektovano  [lang: ${txt.lang}]`, 12);
+  for (const [label, w] of txt.matched.sort((a,b)=>b[1]-a[1]).slice(0,4)) {
+    await typeLog('warn', `  ⚑ ${label}  (+${w})`, 10);
+    await sleep(60);
+  }
+  setStageScore('s-text', txt.score, scoreColor(txt.score));
+  await sleep(300);
+
+  // ─── STAGE 3: URL ──────────────────────────────────────
+  setStageActive('s-url');
+  await typeLog('info', `▶ URL analiza: ${parsed.urls.length} URL-ov${parsed.urls.length===1?'':'a'} pronađeno...`, 12);
+  await sleep(500);
+
+  const urlr = analyzeUrls(parsed.urls);
+  if (!parsed.urls.length) {
+    await typeLog('ok', '  Nema URL-ova u poruci', 12);
+  } else {
+    for (const {url, flags} of urlr.findings) {
+      const short = url.length > 50 ? url.slice(0,50)+'…' : url;
+      await typeLog('err', `  ⚠ ${short}`, 10);
+      for (const f of flags) { await typeLog('warn', `     → ${f}`, 8); await sleep(40); }
+    }
+    if (!urlr.findings.length) await typeLog('ok', '  URL-ovi izgledaju legitimno', 10);
+  }
+  setStageScore('s-url', urlr.score, scoreColor(urlr.score));
+  await sleep(300);
+
+  // ─── STAGE 4: LLM AGGREGATION ──────────────────────────
+  setStageActive('s-llm');
+  await typeLog('info', '▶ LLM agregacija: kombinujem signale...', 14);
+  await sleep(300);
+  const finalScore = aggregate(hdr, txt, urlr);
+  const level = finalScore >= 70 ? 'OPASAN' : finalScore >= 35 ? 'SUMNJIV' : 'BEZBEDAN';
+  await typeLog('info', `  Weighted score: ${hdr.score}×0.30 + ${txt.score}×0.35 + ${urlr.score}×0.35 = ${finalScore}`, 10);
+  await sleep(200);
+  await typeLog(level==='OPASAN'?'err':level==='SUMNJIV'?'warn':'ok',
+    `  ══ VERDICT: ${level} [${finalScore}/100] ══`, 12);
+  setStageScore('s-llm', finalScore, scoreColor(finalScore));
+  await sleep(600);
+
+  // ─── RESULT CARD ───────────────────────────────────────
+  const { explanation, advice } = generateExplanation(level, finalScore, hdr, txt, urlr);
+
+  const levelClass = level === 'OPASAN' ? 'dangerous' : level === 'SUMNJIV' ? 'suspicious' : 'safe';
+  const levelColor = level === 'OPASAN' ? 'var(--red)' : level === 'SUMNJIV' ? 'var(--yellow)' : 'var(--accent)';
+  const levelIcon  = level === 'OPASAN' ? '🚨' : level === 'SUMNJIV' ? '⚠️' : '✅';
+
+  function signalCard(title, score, findings) {
+    const c = scoreColor(score);
+    const fillColor = c==='c-red'?'var(--red)':c==='c-yellow'?'var(--yellow)':'var(--accent)';
+    const findingsHtml = findings.length ? findings.slice(0,4).map(f => {
+      const dot = f.type==='ok'?'<span class="c-green">✓</span>':f.type==='err'?'<span class="c-red">✕</span>':'<span class="c-yellow">!</span>';
+      return `<div class="finding-item"><span class="finding-dot">${dot}</span><span class="c-dim">${f.text}</span></div>`;
+    }).join('') : '<div class="c-dim" style="font-size:11px">Nema nalaza</div>';
+    return `
+      <div class="signal-card">
+        <div class="signal-header">
+          <span class="signal-name">${title}</span>
+          <span class="signal-score-num ${c}">${score}/100</span>
+        </div>
+        <div class="signal-bar"><div class="signal-bar-fill" style="width:${score}%;background:${fillColor};transform:scaleX(1)"></div></div>
+        <div class="signal-findings">${findingsHtml}</div>
+      </div>`;
+  }
+
+  const urlFindings = urlr.findings.flatMap(({url,flags}) => flags.map(f => ({
+    type:'warn', text: `${url.length>35?url.slice(0,35)+'…':url}: ${f}`
+  })));
+
+  const resultHtml = `
+    <div class="result-card ${levelClass}" style="color:${levelColor}">
+      <div class="result-header">
+        <div class="result-score-block">
+          <div class="score-circle">
+            <div class="score-num">${finalScore}</div>
+            <div class="score-label">/ 100</div>
+          </div>
+          <div class="result-verdict">${levelIcon} ${level}</div>
+        </div>
+        <div class="result-info">
+          <div class="result-status">${level === 'OPASAN' ? 'Phishing detektovan' : level === 'SUMNJIV' ? 'Sumnjiva poruka' : 'Poruka izgleda bezbedno'}</div>
+          <div class="result-explanation">${explanation}</div>
+          <div class="result-advice" style="border-left-color:${levelColor}">${advice}</div>
+        </div>
+      </div>
+      <div class="breakdown-title">// Analiza po komponentama</div>
+      <div class="breakdown-grid">
+        ${signalCard('🔐 HEADER', hdr.score, hdr.findings)}
+        ${signalCard('📝 TEXT', txt.score, txt.matched.slice(0,4).map(([t,w])=>({type:'warn',text:`${t} (+${w})`})))}
+        ${signalCard('🔗 URL', urlr.score, urlFindings.slice(0,4))}
+        ${signalCard('🧠 AGGREGATE', finalScore, [{type: finalScore>=70?'err':finalScore>=35?'warn':'ok', text:`Finalni risk skor: ${finalScore}/100`},{type:'ok',text:`Jezik: ${txt.lang}`},{type:'ok',text:`${parsed.urls.length} URL-ov${parsed.urls.length===1?'':'a'} analizirano`}])}
+      </div>
+      <button class="reset-btn" onclick="resetUI()">↩ Nova analiza</button>
+    </div>`;
+
+  const resultEl = document.getElementById('result');
+  resultEl.innerHTML = resultHtml;
+  resultEl.style.display = 'block';
+  resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // Animate signal bars
+  setTimeout(() => {
+    document.querySelectorAll('.signal-bar-fill').forEach(b => {
+      const w = b.style.width; b.style.width = '0'; b.style.transition = 'width 1s ease .3s';
+      setTimeout(() => { b.style.width = w; }, 50);
+    });
+  }, 200);
+
+  btn.disabled = false;
+}
+
+function resetUI() {
+  document.getElementById('pipeline').style.display = 'none';
+  document.getElementById('result').style.display = 'none';
+  document.getElementById('result').innerHTML = '';
+  document.querySelectorAll('.example-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('f-sender').value = '';
+  document.getElementById('f-replyto').value = '';
+  document.getElementById('f-subject').value = '';
+  document.getElementById('f-body').value = '';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ═══════════════════════════════════════════════════════════
+//  INIT EXAMPLE BUTTONS
+// ═══════════════════════════════════════════════════════════
+function initExamples() {
+  const cont = document.getElementById('examples');
+  EXAMPLES.forEach((ex, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'example-btn';
+    btn.dataset.idx = i;
+    btn.textContent = ex.label;
+    btn.onclick = () => {
+      document.querySelectorAll('.example-btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('f-sender').value = ex.sender;
+      document.getElementById('f-replyto').value = ex.replyto || '';
+      document.getElementById('f-subject').value = ex.subject;
+      document.getElementById('f-body').value = ex.body.trim();
+      document.getElementById('pipeline').style.display = 'none';
+      document.getElementById('result').style.display = 'none';
+    };
+    cont.appendChild(btn);
+  });
+}
+
+initExamples();
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 320px;
+      padding: 20px;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0a0e14;
+      color: #e6edf3;
+    }
+    .logo {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .logo-icon {
+      width: 48px;
+      height: 48px;
+      background: #00ff88;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: 700;
+      color: #000;
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-size: 18px;
+      margin-bottom: 4px;
+    }
+    .subtitle {
+      font-size: 11px;
+      color: #8b949e;
+      letter-spacing: 0.5px;
+    }
+    
+    .status {
+      background: #151b23;
+      border: 1px solid #1f2937;
+      padding: 16px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+    }
+    .status-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      color: #8b949e;
+      margin-bottom: 8px;
+      letter-spacing: 1px;
+    }
+    .status-value {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .status-value.active { color: #00ff88; }
+    .status-value.inactive { color: #ff4757; }
+    
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border: 2px solid #00ff88;
+      background: transparent;
+      color: #00ff88;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .btn:hover {
+      background: #00ff88;
+      color: #000;
+    }
+    
+    .info {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid #1f2937;
+      font-size: 12px;
+      color: #8b949e;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <div class="logo">
+    <div class="logo-icon">PG</div>
+    <h1>PhishGuard</h1>
+    <div class="subtitle">PHISHING PROTECTION</div>
+  </div>
+  
+  <div class="status">
+    <div class="status-label">Status</div>
+    <div class="status-value active" id="status">✅ Aktivno — Štiti vas</div>
+  </div>
+  
+  <button class="btn" id="analyze-btn">⟶ Analiziraj Trenutni Email</button>
+  
+  <div class="info">
+    PhishGuard automatski skenira sve emailove u Gmail-u i upozorava vas na phishing napade.<br><br>
+    Podržava: Srpski, Hrvatski, Bosanski
+  </div>
+  
+  <script src="popup.js"></script>
+</body>
+</html>
